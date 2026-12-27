@@ -136,3 +136,9 @@ claudedocs/
 backend/:memory:
 **/\<MagicMock*
 **/:memory:
+
+# Rust / Tauri / Leptos workspace build artifacts
+/target/
+/ui/dist/
+/src-tauri/gen/
+**/*.rs.bk

@@ -1,0 +1,15 @@
+[package]
+name = "ideal-goggles-face"
+description = "Opt-in consent, encrypted face vectors, enrollment, grouping, and matching"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ideal-goggles-domain.workspace = true
+
+[lints]
+workspace = true

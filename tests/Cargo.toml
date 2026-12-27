@@ -1,0 +1,25 @@
+[package]
+name = "ideal-goggles-tests"
+description = "Workspace-level integration, contract, and migration verification tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dev-dependencies]
+ideal-goggles-core.workspace = true
+ideal-goggles-database.workspace = true
+ideal-goggles-domain.workspace = true
+ideal-goggles-face.workspace = true
+ideal-goggles-indexing.workspace = true
+ideal-goggles-media.workspace = true
+ideal-goggles-migrations.workspace = true
+ideal-goggles-ocr.workspace = true
+ideal-goggles-search.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

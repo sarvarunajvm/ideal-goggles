@@ -1,0 +1,18 @@
+[package]
+name = "ideal-goggles-core"
+description = "Core error types, offline invariants, and structured logging bootstrap for Ideal Goggles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ideal-goggles-domain.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

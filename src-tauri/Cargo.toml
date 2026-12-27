@@ -1,0 +1,26 @@
+[package]
+name = "ideal-goggles-desktop"
+description = "Tauri v2 offline-first desktop shell for Ideal Goggles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+default-run = "ideal-goggles-desktop"
+
+[lib]
+name = "ideal_goggles_desktop_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+ideal-goggles-core.workspace = true
+ideal-goggles-domain.workspace = true
+tauri.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true
