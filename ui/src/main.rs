@@ -1,8 +1,13 @@
 //! Leptos CSR frontend entry point for the Ideal Goggles desktop shell.
 
+mod components;
 mod tauri_bridge;
 mod theme;
 
+use components::{
+    ModalDialog, PopoverPanel, SelectOption, StyledSelect, TabItem, Tabs, ToastController,
+    ToastLevel, ToastRegion,
+};
 use ideal_goggles_domain::{AppInfo, CapabilityState};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -22,12 +27,20 @@ fn format_capability(state: CapabilityState) -> (&'static str, &'static str) {
     }
 }
 
-/// M1.3 launch screen showing live shell metadata, honest subsystem status,
-/// and the verified technical-display visual system / theme selector.
+/// M1.4 launch screen showing live shell metadata, theme controls, accessible core
+/// UI primitives, and honest native subsystem readiness.
 #[component]
 fn App() -> impl IntoView {
     let (state, set_state) = signal(LoadState::Loading);
     let (sample_selected, set_sample_selected) = signal(true);
+
+    let toast_controller = ToastController::new();
+    provide_context(toast_controller);
+
+    let active_tab = RwSignal::new(0usize);
+    let export_format = RwSignal::new("webp".to_owned());
+    let dialog_open = RwSignal::new(false);
+    let last_dialog_result = RwSignal::new("none".to_owned());
 
     let load_info = move || {
         set_state.set(LoadState::Loading);
@@ -40,6 +53,54 @@ fn App() -> impl IntoView {
     };
 
     Effect::new(move |_| load_info());
+
+    let tab_items = vec![
+        TabItem {
+            id: "controls".to_owned(),
+            label: "Select & Input".to_owned(),
+        },
+        TabItem {
+            id: "overlays".to_owned(),
+            label: "Dialog & Popover".to_owned(),
+        },
+        TabItem {
+            id: "toasts".to_owned(),
+            label: "Toasts".to_owned(),
+        },
+    ];
+
+    let format_options = vec![
+        SelectOption {
+            value: "original".to_owned(),
+            label: "Original file".to_owned(),
+        },
+        SelectOption {
+            value: "jpeg".to_owned(),
+            label: "JPEG (.jpg)".to_owned(),
+        },
+        SelectOption {
+            value: "png".to_owned(),
+            label: "PNG (.png)".to_owned(),
+        },
+        SelectOption {
+            value: "webp".to_owned(),
+            label: "WebP (.webp)".to_owned(),
+        },
+    ];
+
+    let on_dialog_result = Callback::new(move |val: String| {
+        let display = if val.is_empty() {
+            "dismissed (Esc / backdrop)".to_owned()
+        } else {
+            val
+        };
+        last_dialog_result.set(display.clone());
+        toast_controller.push(
+            ToastLevel::Info,
+            "Dialog Closed",
+            format!("Result: {display}"),
+        );
+    });
 
     view! {
         <main class="shell">
@@ -152,6 +213,116 @@ fn App() -> impl IntoView {
                 </p>
             </section>
 
+            <section class="panel" aria-labelledby="primitives-heading">
+                <div class="panel-header">
+                    <h2 id="primitives-heading" class="panel-title">"Core UI Primitives"</h2>
+                    <span class="tag">"M1.4 · Fixes D-15"</span>
+                </div>
+
+                <Tabs
+                    aria_label="Core UI primitive previews"
+                    id_prefix="m14-demo"
+                    tabs=tab_items
+                    active=active_tab
+                >
+                    <div hidden=move || active_tab.get() != 0>
+                        <div class="ig-control-row">
+                            <StyledSelect
+                                id="demo-export-format"
+                                name="export_format"
+                                label="Export Format"
+                                value=export_format
+                                options=format_options
+                            />
+                        </div>
+                        <p class="ig-inline-readout">
+                            {move || format!("Selected value: {}", export_format.get())}
+                        </p>
+                    </div>
+
+                    <div hidden=move || active_tab.get() != 1>
+                        <div class="ig-control-row">
+                            <button
+                                type="button"
+                                class="btn btn-signal"
+                                on:click=move |_| dialog_open.set(true)
+                            >
+                                "Open Modal Dialog"
+                            </button>
+                            <PopoverPanel
+                                id="demo-popover"
+                                trigger_label="Open Popover"
+                                title="Offline Guarantee"
+                            >
+                                <p class="ig-popover-text">
+                                    "All overlays use native top-layer HTML APIs with zero external polyfills."
+                                </p>
+                            </PopoverPanel>
+                        </div>
+                        <p class="ig-inline-readout">
+                            {move || format!("Last dialog result: {}", last_dialog_result.get())}
+                        </p>
+                    </div>
+
+                    <div hidden=move || active_tab.get() != 2>
+                        <div class="ig-control-row">
+                            <button
+                                type="button"
+                                class="btn"
+                                on:click=move |_| {
+                                    toast_controller.push(
+                                        ToastLevel::Success,
+                                        "Ready",
+                                        "Persistent manual popover notification queued.",
+                                    );
+                                }
+                            >
+                                "Show Success Toast"
+                            </button>
+                            <button
+                                type="button"
+                                class="btn"
+                                on:click=move |_| {
+                                    toast_controller.push(
+                                        ToastLevel::Warning,
+                                        "Notice",
+                                        "Dismiss explicitly via Close button.",
+                                    );
+                                }
+                            >
+                                "Show Warning Toast"
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-signal"
+                                on:click=move |_| {
+                                    toast_controller.push(
+                                        ToastLevel::Error,
+                                        "Action Failed",
+                                        "Recoverable error notification example.",
+                                    );
+                                }
+                            >
+                                "Show Error Toast"
+                            </button>
+                        </div>
+                    </div>
+                </Tabs>
+
+                <ModalDialog
+                    id="demo-modal"
+                    title="Confirm Action"
+                    open=dialog_open
+                    description_id="demo-modal-desc"
+                    on_result=on_dialog_result
+                    toast_controller=toast_controller
+                >
+                    <p id="demo-modal-desc">
+                        "Native <dialog> via showModal(): focus stays contained, background scroll is contained where supported, and Escape returns focus to the trigger."
+                    </p>
+                </ModalDialog>
+            </section>
+
             <section class="panel" aria-labelledby="subsystems-heading">
                 <div class="panel-header">
                     <h2 id="subsystems-heading" class="panel-title">"Subsystem Migration State"</h2>
@@ -190,9 +361,11 @@ fn App() -> impl IntoView {
             </section>
 
             <footer class="footer">
-                "Local-only photo search rebuild · No cloud services · No telemetry · Slice M1.3"
+                "Local-only photo search rebuild · No cloud services · No telemetry · Slice M1.4"
             </footer>
         </main>
+
+        <ToastRegion controller=toast_controller />
     }
 }
 

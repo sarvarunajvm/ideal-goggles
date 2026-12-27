@@ -6,8 +6,8 @@
 - **Baseline commit / tag:** `281d206` (`v1.1.26`)
 - **License:** MIT (`Copyright (c) 2023-2024 Ideal Goggles Team`)
 - **Last updated:** 2026-12-27
-- **Current status:** **M1.3 DONE** — Technical-display design tokens, WCAG-verified light/dark palette, CSP-safe FOUC guard, reduced-motion opt-in, forced-colors fallbacks, and 3-state theme selector verified.
-- **Next task:** **M1.4** — Accessible core UI primitives (real modal dialog w/ focus trap, keyboard-navigable select, tabs, popover, toast).
+- **Current status:** **M1.4 DONE** — Accessible native-HTML core UI primitives (`ModalDialog`, `StyledSelect`, `Tabs`, `PopoverPanel`, `ToastRegion`) verified, fixing legacy `D-15`.
+- **Next task:** **M1.5** — App shell layout, navigation router, status bar, error boundaries, and responsive desktop breakpoints.
 
 ---
 
@@ -105,7 +105,7 @@ ci/            # dev.sh, original icon generator, Rust CI guide + .github/workfl
 | M1.1 | Audit existing repo, SQLite/API/IPC/CI baselines, defect register (`D-01`–`D-21`), `RUST_MIGRATION.md` | **Done** |
 | M1.2 | Tauri v2 + Leptos 0.8 workspace, lean profiles, MSRV `1.99.0`, `ci/dev.sh`, `rust-ci.yml`, original icons, launch screen | **Done** |
 | M1.3 | Visual system & theme tokens (near-black/warm off-white, dot-grid, mono typography, light/dark toggle, reduced motion) | **Done** |
-| M1.4 | Accessible core UI primitives (real modal dialog w/ focus trap, keyboard-navigable select, tabs, popover, toast) | Pending |
+| M1.4 | Accessible core UI primitives (real modal dialog w/ focus trap, keyboard-navigable select, tabs, popover, toast) | **Done** |
 | M1.5 | App shell layout, navigation router, status bar, error boundaries, responsive desktop breakpoints | Pending |
 | M1.6 | Structured logging/tracing appender with rotation & sanitized frontend error bridge | Pending |
 | M1.7 | M1 verification gate on Linux (incl. MSRV `1.99.0` check on Instabox `work`) | Pending |
@@ -546,15 +546,43 @@ Legend for **Legacy Status**:
   - Note for **M1.7**: `trunk` emits an inline `<script type="module">` bootstrap in `ui/dist/index.html` for WASM init; verify Tauri's automatic CSP hash injection (`dangerousDisableAssetCspModification: false`) yields zero CSP console errors inside WebKit2GTK on Instabox `work` (`DISPLAY=:1`).
   - Note on transient `rustc 1.100.0` incremental ICE seen once during initial compile-error run of `ui/src/theme.rs` (did not recur after fixing extern bindings; if ever seen again, clean only `target/wasm32-unknown-unknown/debug/incremental`).
   - Working tree left uncommitted as a clean reviewable checkpoint (`git status -s` shows only `.gitignore` modified + Rust workspace files).
-- **Rollback / cleanup note:** To revert M1.3 specifically, remove `ui/tokens.css`, `ui/theme-init.js`, and `ui/src/theme.rs`, and restore the M1.2 versions of `domain/src/lib.rs`, `tests/tests/workspace_smoke.rs`, `ui/index.html`, `ui/styles.css`, and `ui/src/main.rs` (note: working tree has not been committed since baseline `281d206`, so consider committing M1.1–M1.3 before M1.4 if you want per-slice `git revert`).
-- **Exact next task:** **M1.4** — Accessible core UI primitives (native `<dialog>` modal with focus trap/restore & Escape handling, keyboard-navigable select/listbox, tabs with roving tabindex, popover, and toast notification region) built on `ui/tokens.css`, fixing legacy `D-15`.
+- **Rollback / cleanup note:** Revert M1.3 via `git revert` on commit `c03d579` or removing `ui/tokens.css`, `ui/theme-init.js`, and `ui/src/theme.rs`.
 
-### Exact Prompt for Next Session (M1.4)
+### M1.4 — Accessible Core UI Primitives (2026-12-27)
+- **Task:** Build keyboard-accessible native-HTML Leptos primitives (`ModalDialog`, `StyledSelect`, `Tabs`, `PopoverPanel`, `ToastRegion` + `ToastController`) on `tokens.css`, fixing legacy defect `D-15` (DIY `dialog.tsx`/`select.tsx` bypassing accessibility and `SelectValue` returning `null`). Zero external JS polyfills or new Cargo dependencies.
+- **Files created/changed:**
+  - Created: `ui/components.css` (zero hardcoded hex colors), `ui/src/components.rs`.
+  - Modified: `ui/index.html` (linked `components.css` after `styles.css`), `ui/src/main.rs` (mounted `ToastRegion` + interactive `Core UI Primitives` verification panel exercising all 4 `ToastLevel` variants, select, modal, popover, and tabs), `RUST_MIGRATION.md`.
+  - *Zero legacy Node/Python/Electron files modified or deleted. `Cargo.lock` unchanged.*
+- **Verification results:**
+  - Prior PR #662 CI (`19f5070`): **10 / 10 PASS** (Linux, macOS, Windows Rust CI + legacy Quick CI + Codecov).
+  - Hardcoded hex check (`ui/components.css`): **0 matches (`ZERO_HEX_OK`)**.
+  - `./ci/dev.sh check` (**exit 0**):
+    - `cargo fmt --all -- --check`: **PASS**
+    - `trunk build --config ui/Trunk.toml`: **PASS** (`ui/dist/` = `6.6M` unoptimized debug; `tokens` → `styles` → `components` order verified in `ui/dist/index.html`)
+    - `cargo clippy --workspace --exclude ideal-goggles-ui --all-targets -- -D warnings`: **PASS**
+    - `cargo clippy -p ideal-goggles-ui --target wasm32-unknown-unknown --all-targets -- -D warnings`: **PASS**
+    - `cargo test --workspace --exclude ideal-goggles-ui`: **PASS** (**10 passed, 0 failed**: `core` 1, `desktop` 1, `domain` 3, `workspace_smoke` 5)
+    - `cargo check -p ideal-goggles-desktop`: **PASS**
+  - Lean build footprint: `target/` = **`2.2G`** (unchanged vs M1.3).
+- **Acceptance checks completed:**
+  - [x] `ModalDialog`: native `<dialog>` via `showModal()`, `aria-labelledby`, `autofocus` safe Close button, `returnValue` read & cleared on `close`, `overscroll-behavior: contain` on `dialog:modal` and `::backdrop` (`overflow: hidden`), `closedby="any"` + `pointerdown`/`pointerup` outside-rect fallback.
+  - [x] `StyledSelect`: native `<select>` + `<label for>` + `name`, real reactive selected value readout, `@supports (appearance: base-select)` progressive styling.
+  - [x] `Tabs`: WAI-ARIA `tablist`/`tab`/`tabpanel`, roving `tabindex`, `ArrowLeft`/`ArrowRight`/`Home`/`End` wrapping, forced-colors-safe border underline on `[aria-selected="true"]::after`, inner panel wrapper padding.
+  - [x] `PopoverPanel`: native `popover="auto"` + `popovertarget` + explicit Close button.
+  - [x] `ToastRegion`: `role="region" aria-label="Notifications"`, `popover="manual"` (hardened with `#[wasm_bindgen(catch)]`), `aria-live="polite"` fallback container, modal-open suppression queue, text-glyph severity prefixes (`[i]`, `[●]`, `[▲]`, `[!]`), keyboard-focusable dismiss button.
+- **Unresolved notes / blockers:**
+  - `ToastController::return_focus_id` is initialized to `None` (capture `document.activeElement.id` on trigger when wiring full app flows in M1.5/M5 and verify live focus restoration on Instabox `work` X11 in M1.7).
+  - Live WebKit2GTK runtime testing of `<dialog>`, `popover`, `closedby`, and `appearance: base-select` scheduled for **M1.7** on Instabox `work` (`DISPLAY=:1`).
+- **Rollback / cleanup note:** Revert the M1.4 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `ui/components.css` and `ui/src/components.rs` and restores `ui/index.html` and `ui/src/main.rs`).
+- **Exact next task:** **M1.5** — App shell layout, client-side navigation router (fixing legacy hash-router/`file://` `<a>` defect `D-16`), persistent header/nav/status bar, keyboard-accessible routes (`Search`, `People`, `Stats`, `Settings`, plus explicit dev-mode `Dependencies`/`Logs` without fake passcode `D-18`), error fallback UI, and responsive desktop breakpoints.
+
+### Exact Prompt for Next Session (M1.5)
 ```text
 Continue the Rust rewrite of this repository.
 
 Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix) first.
-Execute only the next incomplete slice (M1.4: Accessible core UI primitives).
+Execute only the next incomplete slice (M1.5: App shell layout, navigation router, status bar, error boundaries, responsive desktop breakpoints) on branch feat/rust-rewrite (PR #662).
 Do not redesign unrelated features and do not delete legacy Node/Python code.
 
 Before editing, report:
@@ -565,11 +593,11 @@ Before editing, report:
 
 After editing:
 - Run ./ci/dev.sh check (fmt, trunk build, clippy native+wasm, cargo test, desktop-check)
-- Update RUST_MIGRATION.md
-- Mark completed work
-- Record failures and blockers
+- Update RUST_MIGRATION.md, mark completed work, record failures/blockers
+- Commit and push cleanly to origin feat/rust-rewrite and update Draft PR #662 checklist
 - Stop immediately after the slice deliverable
 - Give the exact prompt for the next session
 ```
+
 
 
