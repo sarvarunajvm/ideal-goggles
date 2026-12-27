@@ -139,6 +139,7 @@ minversion = "7.0"
 addopts = "-ra -q --strict-markers --strict-config --continue-on-collection-errors --tb=short"
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "unit: unit tests (fast, isolated)",
     "performance: marks tests as performance tests (deselect with '-m \"not performance\"')"

@@ -43,12 +43,15 @@ concurrency:
   group: rust-ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  TRUNK_VERSION: v0.22.3
+
 jobs:
   fmt:
     name: Format Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.99.0"
@@ -63,7 +66,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux Tauri dependencies
         if: runner.os == 'Linux'
         run: |
@@ -77,9 +80,64 @@ jobs:
           targets: wasm32-unknown-unknown
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - uses: jetli/trunk-action@v0.5.0
-        with:
-          version: v0.22.3
+      - name: Install Trunk (Linux / macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ runner.os }}-${{ runner.arch }}" in
+            Linux-X64)   asset="trunk-x86_64-unknown-linux-gnu.tar.gz" ;;
+            Linux-ARM64) asset="trunk-aarch64-unknown-linux-gnu.tar.gz" ;;
+            macOS-ARM64) asset="trunk-aarch64-apple-darwin.tar.gz" ;;
+            macOS-X64)   asset="trunk-x86_64-apple-darwin.tar.gz" ;;
+            *) echo "Unsupported runner: ${{ runner.os }}-${{ runner.arch }}" >&2; exit 1 ;;
+          esac
+          base="https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "${base}/${asset}" -o "${tmp}/${asset}"
+          curl -fsSL "${base}/${asset}.sha256" -o "${tmp}/${asset}.sha256"
+          expected="$(awk '{print $1}' "${tmp}/${asset}.sha256")"
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual="$(sha256sum "${tmp}/${asset}" | awk '{print $1}')"
+          else
+            actual="$(shasum -a 256 "${tmp}/${asset}" | awk '{print $1}')"
+          fi
+          if [ "$expected" != "$actual" ]; then
+            echo "SHA-256 mismatch for ${asset}: expected ${expected}, got ${actual}" >&2
+            exit 1
+          fi
+          bin_dir="${HOME}/.local/bin"
+          mkdir -p "$bin_dir"
+          tar -xzf "${tmp}/${asset}" -C "$bin_dir" trunk
+          echo "$bin_dir" >> "$GITHUB_PATH"
+          "${bin_dir}/trunk" --version
+      - name: Install Trunk (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = if ('${{ runner.arch }}' -eq 'ARM64') {
+            'trunk-aarch64-pc-windows-msvc.zip'
+          } else {
+            'trunk-x86_64-pc-windows-msvc.zip'
+          }
+          $base = "https://github.com/trunk-rs/trunk/releases/download/$env:TRUNK_VERSION"
+          $tmp = Join-Path $env:RUNNER_TEMP "trunk-install"
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          $zipPath = Join-Path $tmp $asset
+          $shaPath = "$zipPath.sha256"
+          Invoke-WebRequest -Uri "$base/$asset" -OutFile $zipPath
+          Invoke-WebRequest -Uri "$base/$asset.sha256" -OutFile $shaPath
+          $expected = ((Get-Content $shaPath -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash.ToLowerInvariant()
+          if ($expected -ne $actual) {
+            throw "SHA-256 mismatch for ${asset}: expected ${expected}, got ${actual}"
+          }
+          $binDir = Join-Path $env:RUNNER_TEMP "trunk-bin"
+          Expand-Archive -Path $zipPath -DestinationPath $binDir -Force
+          Add-Content -Path $env:GITHUB_PATH -Value $binDir
+          & (Join-Path $binDir 'trunk.exe') --version
       - name: Build Leptos UI (WASM)
         run: trunk build --config ui/Trunk.toml
       - name: Clippy (native workspace)
