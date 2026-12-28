@@ -606,7 +606,9 @@ Legend for **Legacy Status**:
   - `AppHeader` uses `matchMedia("(min-width: 760px)")` rather than dynamic `ResizeObserver` link-overflow measurement; revisit only if future routes exceed horizontal space at `>= 760px`.
   - Debug WASM binary (`data-wasm-opt="0"`) grew from `6.5M` (M1.4) to `11M` (M1.5); release optimization + `wasm-opt` sizing will be verified in **M1.7** / **M6**.
   - Live WebKit2GTK runtime verification of `anchor()`, `popover="auto"`, `matchMedia` mode switching, `<dialog>`, `closedby`, `appearance: base-select`, CSP hashes, and `cargo 1.99.0` / Debian 13 build on Instabox `work` (`DISPLAY=:1`) remains scheduled for **M1.7**.
-- **Rollback / cleanup note:** Revert the M1.5 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `ui/shell.css`, `ui/src/pages.rs`, `ui/src/router.rs`, `ui/src/shell.rs` and restores `domain/src/lib.rs`, `tests/tests/workspace_smoke.rs`, `ui/index.html`, and `ui/src/main.rs`).
+  - Standalone browser preview returns a harmless 404 for `/favicon.ico` (no icon linked in `ui/index.html` yet; consider copying original icon in M1.7 or packaging).
+- **Post-M1.5 runtime fix (2026-12-28):** Real-browser preview caught `Uncaught TypeError: window.location.hash is not a function` in `ui/src/router.rs` (`js_namespace = ["window", "location"], getter/setter` called `hash()` as a function). Replaced with an opaque `WindowLocation` receiver type (`thread_local_v2` static + `method, getter` / `method, setter`). Audited all other `wasm_bindgen` `getter`/`setter` bindings in `ui/src/` (all use `method`). Verified with `./ci/dev.sh check` (exit `0`, 12 passed / 0 failed) and live Chromium screenshots across `#/` and `#/settings` (light & dark, `DEV MODE` on/off, `420x720` popover menu) with zero JS/WASM/CSS errors.
+- **Rollback / cleanup note:** Revert the M1.5 commit (`0b23d63`) and follow-up router fix on `feat/rust-rewrite` via `git revert`.
 - **Exact next task:** **M1.6** — Structured logging/tracing appender with rotation & sanitized frontend error bridge (`core/`, `src-tauri/`, `ui/`).
 
 ### Exact Prompt for Next Session (M1.6)

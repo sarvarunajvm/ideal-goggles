@@ -9,17 +9,30 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(js_namespace = ["window", "location"], getter, js_name = hash)]
-    fn location_hash() -> String;
+    type WindowLocation;
 
-    #[wasm_bindgen(js_namespace = ["window", "location"], setter, js_name = hash)]
-    fn set_location_hash(value: &str);
+    #[wasm_bindgen(method, getter)]
+    fn hash(this: &WindowLocation) -> String;
+
+    #[wasm_bindgen(method, setter)]
+    fn set_hash(this: &WindowLocation, value: &str);
+
+    #[wasm_bindgen(thread_local_v2, js_namespace = ["window"], js_name = location)]
+    static WINDOW_LOCATION: WindowLocation;
 
     #[wasm_bindgen(js_namespace = ["window"], js_name = addEventListener)]
     fn window_add_event_listener(event_type: &str, handler: &JsValue);
 
     #[wasm_bindgen(js_namespace = ["window"], js_name = removeEventListener)]
     fn window_remove_event_listener(event_type: &str, handler: &JsValue);
+}
+
+fn location_hash() -> String {
+    WINDOW_LOCATION.with(WindowLocation::hash)
+}
+
+fn set_location_hash(value: &str) {
+    WINDOW_LOCATION.with(|loc| loc.set_hash(value));
 }
 
 /// Reads the current route from `window.location.hash`.
