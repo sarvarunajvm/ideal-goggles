@@ -99,6 +99,118 @@ impl ThemePreference {
     }
 }
 
+/// Top-level client-side routes for the Ideal Goggles desktop shell.
+///
+/// Uses hash fragments (`#/path`) so routing remains independent of the
+/// underlying Tauri asset protocol (fixing legacy `file://` navigation defect `D-16`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppRoute {
+    /// Primary photo search workspace (`#/` and `#/search`).
+    #[default]
+    Search,
+    /// People enrollment, grouping, and face-search management (`#/people`).
+    People,
+    /// Library statistics and native subsystem readiness (`#/stats`).
+    Stats,
+    /// Theme, library roots, privacy, and app preferences (`#/settings`).
+    Settings,
+    /// Developer-only native dependency/model status view (`#/dependencies`).
+    Dependencies,
+    /// Developer-only structured log viewer (`#/logs`).
+    Logs,
+}
+
+impl AppRoute {
+    /// Primary routes shown regardless of developer mode.
+    pub const PRIMARY: &[Self] = &[Self::Search, Self::People, Self::Stats, Self::Settings];
+
+    /// All routes including developer-mode diagnostics views.
+    pub const ALL: &[Self] = &[
+        Self::Search,
+        Self::People,
+        Self::Stats,
+        Self::Settings,
+        Self::Dependencies,
+        Self::Logs,
+    ];
+
+    /// Returns the hash href used by semantic navigation links.
+    #[must_use]
+    pub const fn hash(self) -> &'static str {
+        match self {
+            Self::Search => "#/",
+            Self::People => "#/people",
+            Self::Stats => "#/stats",
+            Self::Settings => "#/settings",
+            Self::Dependencies => "#/dependencies",
+            Self::Logs => "#/logs",
+        }
+    }
+
+    /// Short human-readable navigation label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Search => "Search",
+            Self::People => "People",
+            Self::Stats => "Stats",
+            Self::Settings => "Settings",
+            Self::Dependencies => "Deps",
+            Self::Logs => "Logs",
+        }
+    }
+
+    /// Returns `true` for routes hidden unless developer mode is explicitly enabled.
+    #[must_use]
+    pub const fn is_dev_only(self) -> bool {
+        matches!(self, Self::Dependencies | Self::Logs)
+    }
+
+    /// Roadmap slice scheduled to deliver this route's full feature implementation.
+    #[must_use]
+    pub const fn target_slice(self) -> &'static str {
+        match self {
+            Self::Search => "M5.3",
+            Self::People => "M5.8",
+            Self::Stats => "M5.9",
+            Self::Settings => "M5.10",
+            Self::Dependencies => "M5.10",
+            Self::Logs => "M1.6 / M5.10",
+        }
+    }
+
+    /// Returns the routes visible for the given developer-mode flag.
+    #[must_use]
+    pub const fn visible_routes(dev_mode: bool) -> &'static [Self] {
+        if dev_mode {
+            Self::ALL
+        } else {
+            Self::PRIMARY
+        }
+    }
+
+    /// Parses a browser `location.hash` value, ignoring query parameters and trailing slashes.
+    ///
+    /// Both `#/` and `#/search` (including `#/search?face=...`) resolve to [`Self::Search`].
+    /// Unknown fragments safely fall back to [`Self::Search`].
+    #[must_use]
+    pub fn parse_hash(raw: &str) -> Self {
+        let stripped = raw.trim().trim_start_matches('#');
+        let path = stripped.split('?').next().unwrap_or("");
+        let normalized = path.trim_matches('/').to_ascii_lowercase();
+        match normalized.as_str() {
+            "" | "search" => Self::Search,
+            "people" => Self::People,
+            "stats" => Self::Stats,
+            "settings" => Self::Settings,
+            "dependencies" => Self::Dependencies,
+            "logs" => Self::Logs,
+            _ => Self::Search,
+        }
+    }
+}
+
 /// Returns `true` if the provided extension (with or without leading dot) is supported.
 #[must_use]
 pub fn is_supported_image_extension(ext: &str) -> bool {
@@ -150,6 +262,30 @@ mod tests {
         assert_eq!(json, "\"dark\"");
         let decoded: ThemePreference = serde_json::from_str(&json).expect("deserialize theme");
         assert_eq!(decoded, ThemePreference::Dark);
+    }
+
+    #[test]
+    fn app_route_parses_hashes_and_filters_dev_routes() {
+        assert_eq!(AppRoute::default(), AppRoute::Search);
+        assert_eq!(AppRoute::parse_hash(""), AppRoute::Search);
+        assert_eq!(AppRoute::parse_hash("#/"), AppRoute::Search);
+        assert_eq!(AppRoute::parse_hash("#/search"), AppRoute::Search);
+        assert_eq!(AppRoute::parse_hash("#/search?face=42"), AppRoute::Search);
+        assert_eq!(AppRoute::parse_hash("#/people/"), AppRoute::People);
+        assert_eq!(AppRoute::parse_hash("#/STATS"), AppRoute::Stats);
+        assert_eq!(AppRoute::parse_hash("#/settings"), AppRoute::Settings);
+        assert_eq!(
+            AppRoute::parse_hash("#/dependencies"),
+            AppRoute::Dependencies
+        );
+        assert_eq!(AppRoute::parse_hash("#/logs"), AppRoute::Logs);
+        assert_eq!(AppRoute::parse_hash("#/unknown"), AppRoute::Search);
+
+        assert_eq!(AppRoute::visible_routes(false).len(), 4);
+        assert_eq!(AppRoute::visible_routes(true).len(), 6);
+        assert!(!AppRoute::Search.is_dev_only());
+        assert!(AppRoute::Dependencies.is_dev_only());
+        assert!(AppRoute::Logs.is_dev_only());
     }
 
     #[test]

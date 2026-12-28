@@ -2,7 +2,7 @@
 
 use ideal_goggles_core::{build_app_info, init_logging};
 use ideal_goggles_domain::{
-    is_supported_image_extension, CapabilityState, ThemePreference, MIN_RUST_VERSION,
+    is_supported_image_extension, AppRoute, CapabilityState, ThemePreference, MIN_RUST_VERSION,
 };
 
 #[test]
@@ -79,4 +79,15 @@ fn theme_preference_defaults_to_system_without_storage_override() {
         ThemePreference::from_storage(ThemePreference::Dark.storage_value()),
         ThemePreference::Dark
     );
+}
+
+#[test]
+fn app_route_roundtrips_and_handles_search_alias() {
+    for route in AppRoute::ALL {
+        assert_eq!(AppRoute::parse_hash(route.hash()), *route);
+    }
+    assert_eq!(AppRoute::parse_hash("#/search"), AppRoute::Search);
+    assert_eq!(AppRoute::parse_hash("#/search?face=7"), AppRoute::Search);
+    assert_eq!(AppRoute::visible_routes(false), AppRoute::PRIMARY);
+    assert_eq!(AppRoute::visible_routes(true), AppRoute::ALL);
 }

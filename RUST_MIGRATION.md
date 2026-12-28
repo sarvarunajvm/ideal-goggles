@@ -5,9 +5,9 @@
 - **Repository:** `https://github.com/sarvarunajvm/ideal-goggles` (`origin`)
 - **Baseline commit / tag:** `281d206` (`v1.1.26`)
 - **License:** MIT (`Copyright (c) 2023-2024 Ideal Goggles Team`)
-- **Last updated:** 2026-12-27
-- **Current status:** **M1.4 DONE** — Accessible native-HTML core UI primitives (`ModalDialog`, `StyledSelect`, `Tabs`, `PopoverPanel`, `ToastRegion`) verified, fixing legacy `D-15`.
-- **Next task:** **M1.5** — App shell layout, navigation router, status bar, error boundaries, and responsive desktop breakpoints.
+- **Last updated:** 2026-12-28
+- **Current status:** **M1.5 DONE** — App shell layout, hash router (`AppRoute`), responsive header nav, persistent status bar with explicit dev-mode toggle, `<ErrorBoundary>` fallback, and honest per-route views verified (addressing legacy navigation `D-16` and passcode `D-18`).
+- **Next task:** **M1.6** — Structured logging/tracing appender with rotation & sanitized frontend error bridge.
 
 ---
 
@@ -106,7 +106,7 @@ ci/            # dev.sh, original icon generator, Rust CI guide + .github/workfl
 | M1.2 | Tauri v2 + Leptos 0.8 workspace, lean profiles, MSRV `1.99.0`, `ci/dev.sh`, `rust-ci.yml`, original icons, launch screen | **Done** |
 | M1.3 | Visual system & theme tokens (near-black/warm off-white, dot-grid, mono typography, light/dark toggle, reduced motion) | **Done** |
 | M1.4 | Accessible core UI primitives (real modal dialog w/ focus trap, keyboard-navigable select, tabs, popover, toast) | **Done** |
-| M1.5 | App shell layout, navigation router, status bar, error boundaries, responsive desktop breakpoints | Pending |
+| M1.5 | App shell layout, navigation router, status bar, error boundaries, responsive desktop breakpoints | **Done** |
 | M1.6 | Structured logging/tracing appender with rotation & sanitized frontend error bridge | Pending |
 | M1.7 | M1 verification gate on Linux (incl. MSRV `1.99.0` check on Instabox `work`) | Pending |
 
@@ -577,12 +577,44 @@ Legend for **Legacy Status**:
 - **Rollback / cleanup note:** Revert the M1.4 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `ui/components.css` and `ui/src/components.rs` and restores `ui/index.html` and `ui/src/main.rs`).
 - **Exact next task:** **M1.5** — App shell layout, client-side navigation router (fixing legacy hash-router/`file://` `<a>` defect `D-16`), persistent header/nav/status bar, keyboard-accessible routes (`Search`, `People`, `Stats`, `Settings`, plus explicit dev-mode `Dependencies`/`Logs` without fake passcode `D-18`), error fallback UI, and responsive desktop breakpoints.
 
-### Exact Prompt for Next Session (M1.5)
+### M1.5 — App Shell, Hash Router, Status Bar & Error Boundary (2026-12-28)
+- **Task:** Build the persistent desktop application shell layout, dependency-free client-side hash router (`AppRoute` + `RouterState`, addressing legacy `file://` navigation defect `D-16`), responsive single-tree header navigation (`popover="auto"` below `760px`, inline row at `≥ 760px`), persistent status bar with real `get_app_info` IPC state and explicit keyboard-accessible `DEV MODE` toggle (replacing legacy hardcoded `'1996'` passcode `D-18`), theme-aware `<ErrorBoundary>` fallback (`RouteErrorFallback`), honest per-route views (no fake photos/stats/logs), and responsive desktop breakpoints (`< 760px`, `760px`, `1200px`).
+- **Files created/changed:**
+  - Modified: `domain/src/lib.rs` (added `AppRoute` enum with `PRIMARY`, `ALL`, `hash()`, `label()`, `is_dev_only()`, `target_slice()`, `visible_routes(dev_mode)`, `parse_hash(&str)` handling `#/` and `#/search?face=...`, and unit test `app_route_parses_hashes_and_filters_dev_routes`), `tests/tests/workspace_smoke.rs` (added `app_route_roundtrips_and_handles_search_alias`), `ui/index.html` (linked `shell.css` after `components.css`), `ui/src/main.rs` (wired `RouterState`, `AppHeader`, `<main>` + `<ErrorBoundary>` + `RouteErrorFallback`, `StatusBar`, `ToastRegion`, and per-route views), `RUST_MIGRATION.md`.
+  - Created: `ui/src/router.rs` (`current_route`, `RouterState` syncing `window.location.hash` + `hashchange` listener with `on_cleanup`), `ui/src/shell.rs` (`ShellLoadState`, `AppHeader`, `StatusBar`, `RouteErrorFallback`), `ui/src/pages.rs` (`SearchView`, `PeopleView`, `StatsView`, `SettingsView` hosting M1.3 `ThemeSelector` + token swatches + M1.4 `Core UI Primitives`, dev-guarded `DependenciesView` and `LogsView`, shared `RuntimeStatusCard` and `SubsystemTableCard`), `ui/shell.css` (zero hardcoded palette hexes).
+  - *Zero legacy Node/Python/Electron files modified or deleted. `Cargo.lock` unchanged.*
+- **Verification results:**
+  - Hardcoded hex check (`ui/shell.css`): **0 matches (`ZERO_HEX_OK`)**.
+  - Secret / ID scan across changed and added files: **clean** (only doc-comment mention of legacy `'1996'` defect `D-18` in `ui/src/shell.rs:177`).
+  - `./ci/dev.sh check` (**exit 0**):
+    - `cargo fmt --all -- --check`: **PASS**
+    - `trunk build --config ui/Trunk.toml`: **PASS** (`ui/dist/` = **`11M`** unoptimized debug; `ideal-goggles-ui-*_bg.wasm` = `11M`, JS = `48K`, `shell-*.css` = `5.8K`)
+    - `cargo clippy --workspace --exclude ideal-goggles-ui --all-targets -- -D warnings`: **PASS**
+    - `cargo clippy -p ideal-goggles-ui --target wasm32-unknown-unknown --all-targets -- -D warnings`: **PASS**
+    - `cargo test --workspace --exclude ideal-goggles-ui`: **PASS** (**12 passed, 0 failed**: `core` 1, `desktop` 1, `domain` 4, `workspace_smoke` 6)
+    - `cargo check -p ideal-goggles-desktop`: **PASS**
+  - Built `ui/dist/index.html` stylesheet order verified: `tokens-*.css` → `styles-*.css` → `components-*.css` → `shell-*.css`.
+  - Lean build footprint: `target/` = **`2.2G`** (unchanged vs M1.3–M1.4).
+- **Acceptance checks completed:**
+  - [x] Hash routing (`#/`, `#/search`, `#/search?face=...`, `#/people`, `#/stats`, `#/settings`, `#/dependencies`, `#/logs`) decouples navigation from the Tauri asset protocol (`D-16`), and unknown fragments fall back to `Search`.
+  - [x] Single semantic `<nav aria-label="Primary">` of `<a>` links with `aria-current="page"` and forced-colors-safe bottom underline; native `popover="auto"` menu below `760px` synced via `matchMedia("(min-width: 760px)")` removing `popover` when wide.
+  - [x] Persistent `StatusBar` (`role="status" aria-live="polite"`) reflects real `get_app_info` IPC state, `OFFLINE-ONLY`, active route, and an explicit keyboard-accessible `DEV MODE` toggle (`aria-pressed`) replacing the hidden `'1996'` passcode (`D-18`).
+  - [x] `DependenciesView` and `LogsView` guard direct hash navigation when `dev_mode` is off and render zero fabricated data or logs.
+  - [x] Theme-aware `RouteErrorFallback` wired to Leptos `<ErrorBoundary>` with `Go to Search` and `Retry View` recovery buttons.
+  - [x] Responsive desktop breakpoints (`< 760px`, `760px`, `1200px`), `prefers-reduced-motion: no-preference`, and `@media (forced-colors: active)` fallbacks implemented strictly with `tokens.css` variables.
+- **Unresolved notes / blockers:**
+  - `AppHeader` uses `matchMedia("(min-width: 760px)")` rather than dynamic `ResizeObserver` link-overflow measurement; revisit only if future routes exceed horizontal space at `>= 760px`.
+  - Debug WASM binary (`data-wasm-opt="0"`) grew from `6.5M` (M1.4) to `11M` (M1.5); release optimization + `wasm-opt` sizing will be verified in **M1.7** / **M6**.
+  - Live WebKit2GTK runtime verification of `anchor()`, `popover="auto"`, `matchMedia` mode switching, `<dialog>`, `closedby`, `appearance: base-select`, CSP hashes, and `cargo 1.99.0` / Debian 13 build on Instabox `work` (`DISPLAY=:1`) remains scheduled for **M1.7**.
+- **Rollback / cleanup note:** Revert the M1.5 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `ui/shell.css`, `ui/src/pages.rs`, `ui/src/router.rs`, `ui/src/shell.rs` and restores `domain/src/lib.rs`, `tests/tests/workspace_smoke.rs`, `ui/index.html`, and `ui/src/main.rs`).
+- **Exact next task:** **M1.6** — Structured logging/tracing appender with rotation & sanitized frontend error bridge (`core/`, `src-tauri/`, `ui/`).
+
+### Exact Prompt for Next Session (M1.6)
 ```text
 Continue the Rust rewrite of this repository.
 
 Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix) first.
-Execute only the next incomplete slice (M1.5: App shell layout, navigation router, status bar, error boundaries, responsive desktop breakpoints) on branch feat/rust-rewrite (PR #662).
+Execute only the next incomplete slice (M1.6: Structured logging/tracing appender with rotation & sanitized frontend error bridge) on branch feat/rust-rewrite (PR #662).
 Do not redesign unrelated features and do not delete legacy Node/Python code.
 
 Before editing, report:
@@ -598,6 +630,3 @@ After editing:
 - Stop immediately after the slice deliverable
 - Give the exact prompt for the next session
 ```
-
-
-
