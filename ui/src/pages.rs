@@ -406,7 +406,7 @@ pub fn LogsView(
                 if dev_mode.get() {
                     view! {
                         <p class="ig-copy">
-                            "Rotating file-backed tracing logs and the sanitized frontend error bridge arrive in M1.6, followed by the paginated log viewer in M5.10. No placeholder log entries are fabricated."
+                            "Rotating file-backed tracing logs (10 MiB × 10 backups, private Unix permissions) and the rate-limited, sanitized frontend error bridge are active in the desktop shell (M1.6). The paginated log viewer ships in M5.10; no placeholder log entries are fabricated."
                         </p>
                     }
                     .into_any()

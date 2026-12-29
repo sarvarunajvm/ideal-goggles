@@ -1,6 +1,12 @@
 //! Core runtime services, typed errors, offline invariants, and logging setup.
 
+pub mod logging;
+
 use ideal_goggles_domain::{AppInfo, CapabilityState, SubsystemStatus};
+pub use logging::{
+    init_file_logging, record_frontend_error, record_frontend_error_limited,
+    FrontendErrorRateLimiter, LogConfig, LogHandle, RotatingFileWriter, SharedRotatingWriter,
+};
 use thiserror::Error;
 use tracing_subscriber::EnvFilter;
 
@@ -10,6 +16,12 @@ pub enum CoreError {
     /// Failed to initialize the global tracing subscriber.
     #[error("logging initialization failed: {0}")]
     LoggingInit(String),
+    /// Invalid rotating log configuration (e.g. path traversal or zero limit).
+    #[error("invalid logging configuration: {0}")]
+    LoggingConfig(String),
+    /// Filesystem failure while creating or opening local log files.
+    #[error("logging filesystem error: {0}")]
+    LoggingIo(String),
 }
 
 /// Initializes structured logging once per process using `RUST_LOG` when present.
@@ -45,7 +57,7 @@ pub fn build_app_info(platform: &str) -> AppInfo {
         platform: platform.to_owned(),
         offline_only: true,
         telemetry_enabled: false,
-        milestone: "M1.2 — Workspace Ready".to_owned(),
+        milestone: "M1.6 — Logging & Error Bridge".to_owned(),
         subsystems: vec![
             SubsystemStatus {
                 name: "desktop-shell".to_owned(),

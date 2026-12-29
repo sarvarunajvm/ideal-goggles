@@ -5,9 +5,9 @@
 - **Repository:** `https://github.com/sarvarunajvm/ideal-goggles` (`origin`)
 - **Baseline commit / tag:** `281d206` (`v1.1.26`)
 - **License:** MIT (`Copyright (c) 2023-2024 Ideal Goggles Team`)
-- **Last updated:** 2026-12-28
-- **Current status:** **M1.5 DONE** — App shell layout, hash router (`AppRoute`), responsive header nav, persistent status bar with explicit dev-mode toggle, `<ErrorBoundary>` fallback, and honest per-route views verified (addressing legacy navigation `D-16` and passcode `D-18`).
-- **Next task:** **M1.6** — Structured logging/tracing appender with rotation & sanitized frontend error bridge.
+- **Last updated:** 2026-12-29
+- **Current status:** **M1.6 DONE** — Size-bounded rotating file logger (10 MiB × 10 backups, private Unix perms), log-injection sanitizer, rate limiter, Tauri `report_frontend_error` IPC command, and error-boundary/panic bridges verified (addressing legacy `D-14` and `D-16`).
+- **Next task:** **M1.7** — M1 verification gate on Linux (incl. MSRV `1.99.0` check and live WebKit2GTK runtime test on Instabox `work`).
 
 ---
 
@@ -107,7 +107,7 @@ ci/            # dev.sh, original icon generator, Rust CI guide + .github/workfl
 | M1.3 | Visual system & theme tokens (near-black/warm off-white, dot-grid, mono typography, light/dark toggle, reduced motion) | **Done** |
 | M1.4 | Accessible core UI primitives (real modal dialog w/ focus trap, keyboard-navigable select, tabs, popover, toast) | **Done** |
 | M1.5 | App shell layout, navigation router, status bar, error boundaries, responsive desktop breakpoints | **Done** |
-| M1.6 | Structured logging/tracing appender with rotation & sanitized frontend error bridge | Pending |
+| M1.6 | Structured logging/tracing appender with rotation & sanitized frontend error bridge | **Done** |
 | M1.7 | M1 verification gate on Linux (incl. MSRV `1.99.0` check on Instabox `work`) | Pending |
 
 ### Milestone M2 — Data, Config & Legacy Migration (6 slices)
@@ -611,12 +611,41 @@ Legend for **Legacy Status**:
 - **Rollback / cleanup note:** Revert the M1.5 commit (`0b23d63`) and follow-up router fix on `feat/rust-rewrite` via `git revert`.
 - **Exact next task:** **M1.6** — Structured logging/tracing appender with rotation & sanitized frontend error bridge (`core/`, `src-tauri/`, `ui/`).
 
-### Exact Prompt for Next Session (M1.6)
+### M1.6 — Structured Rotating Logger & Sanitized Frontend Error Bridge (2026-12-29)
+- **Task:** Build a zero-new-dependency size-bounded rotating `tracing` file appender (`10 MiB × 10` rotated backups, private Unix permissions), log-injection sanitizer (`D-14`), sliding-window rate limiter, Tauri `report_frontend_error` IPC command replacing legacy HTTP `POST /api/logs` (`D-16`), and frontend forwarding from `RouteErrorFallback` and the WASM panic hook.
+- **Files created/changed:**
+  - Created: `core/src/logging.rs` (`LogConfig`, `LogHandle`, `RotatingFileWriter`, `SharedRotatingWriter`, `init_file_logging`, `FrontendErrorRateLimiter`, `record_frontend_error`, `record_frontend_error_limited`, plus 5 real filesystem/rate-limit/sanitizer unit tests).
+  - Modified: `domain/src/lib.rs` (added `LogLevel`, `FrontendErrorReport`, `sanitize_log_field`, `MAX_LOG_*_CHARS`, updated `AppRoute::Logs` `target_slice` to `"M5.10"`, added sanitizer unit test), `core/src/lib.rs` (exported `logging` module, added `LoggingConfig`/`LoggingIo` error variants, updated `milestone` to `"M1.6 — Logging & Error Bridge"`), `src-tauri/src/commands.rs` (added `report_frontend_error` IPC command + unit test), `src-tauri/src/lib.rs` (resolved `app.path().app_log_dir()` in `.setup()` with graceful stderr fallback, managed `FrontendErrorRateLimiter`), `ui/src/tauri_bridge.rs` (added `tauri_invoke_with_args` + `invoke_report_frontend_error`), `ui/src/shell.rs` (deduplicated sanitized forwarding in `RouteErrorFallback`), `ui/src/pages.rs` (updated `LogsView` status copy honestly), `ui/src/main.rs` (installed re-entrancy-guarded `install_panic_bridge`), `tests/tests/workspace_smoke.rs` (added `frontend_error_report_contract_sanitizes_and_validates_log_config`), `RUST_MIGRATION.md`.
+  - *Zero legacy Node/Python/Electron files modified or deleted. `Cargo.lock` unchanged.*
+- **Verification results:**
+  - Secret / ID scan across all changed and added files: **clean (`SECRET_SCAN_CLEAN`)**.
+  - Generated JS glue check (`ui/dist/ideal-goggles-ui-3411e240410be84f.js`): verified `window.__TAURI__.core.invoke(cmd)` and `window.__TAURI__.core.invoke(cmd, args)` bindings.
+  - `cargo fmt --all && ./ci/dev.sh check` (**exit 0**):
+    - `cargo fmt --all -- --check`: **PASS**
+    - `trunk build --config ui/Trunk.toml`: **PASS** (`ui/dist/` = **`11M`** unoptimized debug; JS `49K`, WASM `11M`)
+    - `cargo clippy --workspace --exclude ideal-goggles-ui --all-targets -- -D warnings`: **PASS**
+    - `cargo clippy -p ideal-goggles-ui --target wasm32-unknown-unknown --all-targets -- -D warnings`: **PASS**
+    - `cargo test --workspace --exclude ideal-goggles-ui`: **PASS** (**20 passed, 0 failed**: `core` 6, `desktop` 2, `domain` 5, `workspace_smoke` 7)
+    - `cargo check -p ideal-goggles-desktop`: **PASS**
+  - Lean build footprint: `target/` = **`2.2G`** (unchanged vs M1.3–M1.5).
+- **Acceptance checks completed:**
+  - [x] `RotatingFileWriter` rotates `.1`..`.N`, prunes backups beyond `max_rotated_files`, handles single writes larger than `max_file_bytes` without looping, tolerates poisoned mutexes, and enforces `0o700` dir / `0o600` file permissions on Unix.
+  - [x] `LogConfig::validate()` rejects empty paths, zero byte limits, and path separators / `..` traversal in `file_name`.
+  - [x] `sanitize_log_field` strips ANSI CSI/OSC sequences, bidi override controls, and C0/C1 control chars (`D-14`), collapses CR/LF/TAB, and truncates safely on UTF-8 char boundaries.
+  - [x] Rate-limited `report_frontend_error` IPC command replaces legacy `/api/logs` HTTP POST (`D-16`); `RouteErrorFallback` and the WASM panic hook forward sanitized reports best-effort with zero network fallback and re-entrancy protection.
+  - [x] Startup falls back cleanly to stderr-only logging if `app_log_dir()` or file creation fails.
+- **Unresolved notes / blockers:**
+  - Live desktop runtime verification of `app.path().app_log_dir()` file creation, `report_frontend_error` end-to-end IPC, WebKit2GTK rendering (`<dialog>`, `popover`, `anchor()`, `closedby`, `appearance: base-select`, CSP hashes), release WASM size, and `cargo 1.99.0` / Debian 13 build on Instabox `work` (`DISPLAY=:1`) are all scheduled for **M1.7**.
+  - Paginated log file reading/viewer UI remains scoped to **M5.10** (deliberately omitted here so full host paths are not exposed via IPC prematurely).
+- **Rollback / cleanup note:** Revert the M1.6 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `core/src/logging.rs` and restores the modified `domain/`, `core/`, `src-tauri/`, `ui/`, and `tests/` files).
+- **Exact next task:** **M1.7** — M1 verification gate on Linux (incl. MSRV `1.99.0` check and live WebKit2GTK Tauri desktop test on Instabox `work`).
+
+### Exact Prompt for Next Session (M1.7)
 ```text
 Continue the Rust rewrite of this repository.
 
 Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix) first.
-Execute only the next incomplete slice (M1.6: Structured logging/tracing appender with rotation & sanitized frontend error bridge) on branch feat/rust-rewrite (PR #662).
+Execute only the next incomplete slice (M1.7: M1 verification gate on Linux, incl. MSRV 1.99.0 check on Instabox work) on branch feat/rust-rewrite (PR #662).
 Do not redesign unrelated features and do not delete legacy Node/Python code.
 
 Before editing, report:
@@ -625,9 +654,10 @@ Before editing, report:
 - Acceptance checks
 - Any migration or compatibility risk
 
-After editing:
-- Run ./ci/dev.sh check (fmt, trunk build, clippy native+wasm, cargo test, desktop-check)
-- Update RUST_MIGRATION.md, mark completed work, record failures/blockers
+After verification:
+- Test MSRV 1.99.0 / Debian 13 build (and live WebKit2GTK/CSP/dialog/popover checks if X11 DISPLAY=:1 is active) on Instabox work using Authorization: Bearer $INSTABOX_API_KEY (never print secrets or commit machine/org IDs)
+- Measure optimized release WASM size and confirm ./ci/dev.sh check exits 0
+- Update RUST_MIGRATION.md with exact findings, mark completed work, record blockers
 - Commit and push cleanly to origin feat/rust-rewrite and update Draft PR #662 checklist
 - Stop immediately after the slice deliverable
 - Give the exact prompt for the next session

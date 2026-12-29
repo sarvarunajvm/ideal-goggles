@@ -91,7 +91,42 @@ fn App() -> impl IntoView {
     }
 }
 
+fn install_panic_bridge() {
+    thread_local! {
+        static IN_PANIC_HOOK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    std::panic::set_hook(Box::new(|info| {
+        console_error_panic_hook::hook(info);
+
+        let reentered = IN_PANIC_HOOK.with(|flag| {
+            let prev = flag.get();
+            flag.set(true);
+            prev
+        });
+        if reentered {
+            return;
+        }
+
+        let location = info
+            .location()
+            .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()));
+        let report = ideal_goggles_domain::FrontendErrorReport {
+            level: ideal_goggles_domain::LogLevel::Error,
+            source: "wasm_panic".to_owned(),
+            route: router::current_route().hash().to_owned(),
+            message: info.to_string(),
+            detail: location,
+        };
+        spawn_local(async move {
+            let _ = tauri_bridge::invoke_report_frontend_error(report).await;
+        });
+
+        IN_PANIC_HOOK.with(|flag| flag.set(false));
+    }));
+}
+
 fn main() {
-    console_error_panic_hook::set_once();
+    install_panic_bridge();
     mount_to_body(App);
 }

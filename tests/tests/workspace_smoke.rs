@@ -1,8 +1,9 @@
 //! Workspace-level contract and offline-policy smoke tests.
 
-use ideal_goggles_core::{build_app_info, init_logging};
+use ideal_goggles_core::{build_app_info, init_logging, LogConfig};
 use ideal_goggles_domain::{
-    is_supported_image_extension, AppRoute, CapabilityState, ThemePreference, MIN_RUST_VERSION,
+    is_supported_image_extension, AppRoute, CapabilityState, FrontendErrorReport, LogLevel,
+    ThemePreference, MIN_RUST_VERSION,
 };
 
 #[test]
@@ -90,4 +91,27 @@ fn app_route_roundtrips_and_handles_search_alias() {
     assert_eq!(AppRoute::parse_hash("#/search?face=7"), AppRoute::Search);
     assert_eq!(AppRoute::visible_routes(false), AppRoute::PRIMARY);
     assert_eq!(AppRoute::visible_routes(true), AppRoute::ALL);
+}
+
+#[test]
+fn frontend_error_report_contract_sanitizes_and_validates_log_config() {
+    let report = FrontendErrorReport {
+        level: LogLevel::Error,
+        source: "wasm_panic\nspoof".to_owned(),
+        route: "#/settings".to_owned(),
+        message: "bad\x1b[31mmsg\r\nforged".to_owned(),
+        detail: Some("ui/src/main.rs:99:5".to_owned()),
+    };
+    let clean = report.sanitized();
+    let json = serde_json::to_string(&clean).expect("serialize sanitized report");
+    let decoded: FrontendErrorReport = serde_json::from_str(&json).expect("deserialize report");
+    assert_eq!(clean, decoded);
+    assert!(!decoded.source.contains('\n'));
+    assert!(!decoded.message.contains('\x1b'));
+    assert!(!decoded.message.contains('\n'));
+
+    let cfg = LogConfig::new("/tmp/ideal-goggles-contract", "info");
+    cfg.validate().expect("default log config must be valid");
+    assert_eq!(cfg.max_file_bytes, 10 * 1024 * 1024);
+    assert_eq!(cfg.max_rotated_files, 10);
 }

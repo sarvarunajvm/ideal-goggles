@@ -176,7 +176,7 @@ impl AppRoute {
             Self::Stats => "M5.9",
             Self::Settings => "M5.10",
             Self::Dependencies => "M5.10",
-            Self::Logs => "M1.6 / M5.10",
+            Self::Logs => "M5.10",
         }
     }
 
@@ -209,6 +209,171 @@ impl AppRoute {
             _ => Self::Search,
         }
     }
+}
+
+/// Upper bound for frontend log `source` tags after sanitization.
+pub const MAX_LOG_SOURCE_CHARS: usize = 128;
+
+/// Upper bound for frontend log `route` tags after sanitization.
+pub const MAX_LOG_ROUTE_CHARS: usize = 64;
+
+/// Upper bound for frontend log `message` text after sanitization.
+pub const MAX_LOG_MESSAGE_CHARS: usize = 1024;
+
+/// Upper bound for optional frontend log `detail` text after sanitization.
+pub const MAX_LOG_DETAIL_CHARS: usize = 2048;
+
+/// Structured severity level shared between the WASM frontend and native tracing backend.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LogLevel {
+    /// Diagnostic debugging event.
+    Debug,
+    /// Informational lifecycle event.
+    Info,
+    /// Recoverable warning event.
+    Warn,
+    /// Error, failed action, or unexpected exception.
+    #[default]
+    Error,
+}
+
+/// Sanitized error payload forwarded from the Leptos frontend to the Tauri shell.
+///
+/// Replaces legacy HTTP `POST /api/logs` (`D-16`) and prevents log-injection attacks (`D-14`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrontendErrorReport {
+    /// Severity level.
+    pub level: LogLevel,
+    /// Short subsystem or boundary identifier (e.g. `route_error_boundary`, `wasm_panic`).
+    pub source: String,
+    /// Active hash route at the time of the error (e.g. `#/settings`).
+    pub route: String,
+    /// Concise error summary (sanitized and length-bounded).
+    pub message: String,
+    /// Optional supplementary diagnostic detail (sanitized and length-bounded).
+    pub detail: Option<String>,
+}
+
+impl FrontendErrorReport {
+    /// Returns a copy with all text fields stripped of control/ANSI/bidi sequences and bounded.
+    #[must_use]
+    pub fn sanitized(&self) -> Self {
+        let source = sanitize_log_field(&self.source, MAX_LOG_SOURCE_CHARS);
+        let route = sanitize_log_field(&self.route, MAX_LOG_ROUTE_CHARS);
+        let message = sanitize_log_field(&self.message, MAX_LOG_MESSAGE_CHARS);
+        let detail = self
+            .detail
+            .as_deref()
+            .map(|text| sanitize_log_field(text, MAX_LOG_DETAIL_CHARS))
+            .filter(|text| !text.is_empty());
+
+        Self {
+            level: self.level,
+            source: if source.is_empty() {
+                "unknown".to_owned()
+            } else {
+                source
+            },
+            route: if route.is_empty() {
+                "#/".to_owned()
+            } else {
+                route
+            },
+            message: if message.is_empty() {
+                "(empty message)".to_owned()
+            } else {
+                message
+            },
+            detail,
+        }
+    }
+}
+
+fn is_bidi_control(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// Strips ANSI CSI/OSC escape sequences, bidi overrides, and control characters,
+/// collapses CR/LF/TAB and repeated whitespace, and truncates safely on UTF-8 boundaries.
+#[must_use]
+pub fn sanitize_log_field(input: &str, max_chars: usize) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
+
+    let mut cleaned = String::with_capacity(input.len().min(max_chars));
+    let mut chars = input.chars().peekable();
+    let mut prev_space = true;
+
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    // Consume CSI parameter/intermediate bytes until final byte (0x40..=0x7e).
+                    for seq in chars.by_ref() {
+                        if ('@'..='~').contains(&seq) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    let _ = chars.next();
+                    // Consume OSC payload until BEL (\x07) or ST (\x1b\\).
+                    while let Some(seq) = chars.next() {
+                        if seq == '\x07' {
+                            break;
+                        }
+                        if seq == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    let _ = chars.next();
+                }
+                None => {}
+            }
+            continue;
+        }
+
+        if is_bidi_control(ch) {
+            continue;
+        }
+
+        if ch == '\r' || ch == '\n' || ch == '\t' || ch == ' ' {
+            if !prev_space {
+                cleaned.push(' ');
+                prev_space = true;
+            }
+            continue;
+        }
+
+        if ch.is_control() {
+            continue;
+        }
+
+        cleaned.push(ch);
+        prev_space = false;
+    }
+
+    let trimmed = cleaned.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_owned();
+    }
+
+    if max_chars == 1 {
+        return "…".to_owned();
+    }
+
+    let mut truncated: String = trimmed.chars().take(max_chars - 1).collect();
+    truncated.push('…');
+    truncated
 }
 
 /// Returns `true` if the provided extension (with or without leading dot) is supported.
@@ -307,5 +472,27 @@ mod tests {
         let json = serde_json::to_string(&info).expect("serialize AppInfo");
         let decoded: AppInfo = serde_json::from_str(&json).expect("deserialize AppInfo");
         assert_eq!(info, decoded);
+    }
+
+    #[test]
+    fn sanitize_log_field_strips_ansi_bidi_controls_and_bounds_utf8() {
+        let raw = "  ok\x1b[31mred\x1b[0m\x1b]0;title\x07\r\n\tsecond\u{202e}end\0  ";
+        assert_eq!(sanitize_log_field(raw, 64), "okred secondend");
+        assert_eq!(sanitize_log_field("ééééé", 4), "ééé…");
+        assert_eq!(sanitize_log_field("abc", 1), "…");
+        assert_eq!(sanitize_log_field("abc", 0), "");
+
+        let report = FrontendErrorReport {
+            level: LogLevel::Warn,
+            source: "\r\n  ".to_owned(),
+            route: "".to_owned(),
+            message: "\x1b[1m".to_owned(),
+            detail: Some("  \n\t ".to_owned()),
+        };
+        let clean = report.sanitized();
+        assert_eq!(clean.source, "unknown");
+        assert_eq!(clean.route, "#/");
+        assert_eq!(clean.message, "(empty message)");
+        assert_eq!(clean.detail, None);
     }
 }

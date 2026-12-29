@@ -225,6 +225,35 @@ pub fn RouteErrorFallback(
     /// Router handle for recovering back to Search.
     router: RouterState,
 ) -> impl IntoView {
+    let last_reported = StoredValue::new_local(String::new());
+    let errors_for_log = errors.clone();
+    Effect::new(move |_| {
+        let joined = errors_for_log
+            .get()
+            .into_iter()
+            .map(|(_key, err)| err.to_string())
+            .collect::<Vec<_>>()
+            .join(" | ");
+        if joined.is_empty() {
+            return;
+        }
+        let already_sent = last_reported.with_value(|prev| *prev == joined);
+        if already_sent {
+            return;
+        }
+        last_reported.set_value(joined.clone());
+        let report = ideal_goggles_domain::FrontendErrorReport {
+            level: ideal_goggles_domain::LogLevel::Error,
+            source: "route_error_boundary".to_owned(),
+            route: router.route().hash().to_owned(),
+            message: joined,
+            detail: None,
+        };
+        leptos::task::spawn_local(async move {
+            let _ = crate::tauri_bridge::invoke_report_frontend_error(report).await;
+        });
+    });
+
     let errors_home = errors.clone();
     let go_home = move |_| {
         errors_home.set(Errors::default());
