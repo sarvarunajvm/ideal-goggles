@@ -5,9 +5,9 @@
 - **Repository:** `https://github.com/sarvarunajvm/ideal-goggles` (`origin`)
 - **Baseline commit / tag:** `281d206` (`v1.1.26`)
 - **License:** MIT (`Copyright (c) 2023-2024 Ideal Goggles Team`)
-- **Last updated:** 2026-12-29
-- **Current status:** **M1.6 DONE** — Size-bounded rotating file logger (10 MiB × 10 backups, private Unix perms), log-injection sanitizer, rate limiter, Tauri `report_frontend_error` IPC command, and error-boundary/panic bridges verified (addressing legacy `D-14` and `D-16`).
-- **Next task:** **M1.7** — M1 verification gate on Linux (incl. MSRV `1.99.0` check and live WebKit2GTK runtime test on Instabox `work`).
+- **Last updated:** 2026-12-30
+- **Current status:** **M1.7 DONE (Milestone M1 COMPLETE)** — Linux desktop gate passed locally (Ubuntu 24.04, `webkit2gtk-4.1 2.52.6`, release WASM `447 KiB`) and on Instabox `work` (Debian 13, `rustc 1.99.0`, `webkit2gtk-4.1 2.54.5`, live X11 Tauri v2 window + embedded CSP + live `get_app_info` IPC + private `0o700`/`0o600` log creation).
+- **Next task:** **M2.1** — Typed configuration store, folder roots validation (segment-aware), feature toggles, atomic persistence.
 
 ---
 
@@ -108,7 +108,7 @@ ci/            # dev.sh, original icon generator, Rust CI guide + .github/workfl
 | M1.4 | Accessible core UI primitives (real modal dialog w/ focus trap, keyboard-navigable select, tabs, popover, toast) | **Done** |
 | M1.5 | App shell layout, navigation router, status bar, error boundaries, responsive desktop breakpoints | **Done** |
 | M1.6 | Structured logging/tracing appender with rotation & sanitized frontend error bridge | **Done** |
-| M1.7 | M1 verification gate on Linux (incl. MSRV `1.99.0` check on Instabox `work`) | Pending |
+| M1.7 | M1 verification gate on Linux (incl. MSRV `1.99.0` check on Instabox `work`) | **Done** |
 
 ### Milestone M2 — Data, Config & Legacy Migration (6 slices)
 | Slice | Deliverable | Status |
@@ -640,12 +640,48 @@ Legend for **Legacy Status**:
 - **Rollback / cleanup note:** Revert the M1.6 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `core/src/logging.rs` and restores the modified `domain/`, `core/`, `src-tauri/`, `ui/`, and `tests/` files).
 - **Exact next task:** **M1.7** — M1 verification gate on Linux (incl. MSRV `1.99.0` check and live WebKit2GTK Tauri desktop test on Instabox `work`).
 
-### Exact Prompt for Next Session (M1.7)
+### M1.7 — M1 Verification Gate on Linux & Instabox `work` (2026-12-30)
+- **Task:** Close **Milestone M1 — Foundation & Design System** by measuring release WASM size, verifying local Linux Tauri launch and private log file creation under `xvfb-run`, confirming Debian GNU/Linux 13 (`trixie`) + MSRV `rustc 1.99.0` full build/lint/test on Instabox `work`, and visually verifying the real embedded Tauri v2 + WebKit2GTK `2.54.5` desktop window (`DISPLAY=:1`), strict CSP, live `get_app_info` IPC, and `#/settings` route navigation.
+- **Files created/changed:**
+  - Modified: `RUST_MIGRATION.md` only.
+  - *Zero Rust/UI/legacy source files modified or deleted. `Cargo.lock` unchanged.*
+- **Verification results:**
+  - **Prior PR #662 CI (`50189c2`, M1.6):** `Rust Workspace CI` (`52442000639`) and `Quick CI` (`52442000636`) **SUCCESS** (all OS matrix checks green).
+  - **Local Ubuntu 24.04 (`rustc 1.100.0`, `webkit2gtk-4.1 2.52.6`, `gtk+-3.0 3.24.41`):**
+    - `./ci/dev.sh ui-build-release`: **exit 0** (`1m 32s`) — WASM dropped from `11M` (debug) to **`447K`** (`ui/dist/` total **`548K`**: JS `45K`, `tokens` `8.5K`, `styles` `9.6K`, `components` `8.2K`, `shell` `5.8K`, `theme-init.js` `481B`).
+    - `cargo build -p ideal-goggles-desktop`: **exit 0** (`36M` debug binary w/ embedded release assets); `target/` = **`2.7G`** (native debug + WASM debug + WASM release).
+    - Live launch under `xvfb-run` (`WEBKIT_DISABLE_DMABUF_RENDERER=1`, isolated XDG dirs): exited cleanly via `timeout 6` (`124`), empty stderr, created `com.idealgoggles.app/logs` (`drwx------` `0o700`) and `ideal-goggles.log` (`-rw-------` `0o600`, no ANSI codes) with both startup `INFO` entries.
+    - Final `./ci/dev.sh check`: **exit 0** (`fmt`, debug `ui-build` `11M`, `clippy` native + WASM `-D warnings`, **20 passed / 0 failed**: `core` 6, `desktop` 2, `domain` 5, `workspace_smoke` 7, `desktop-check`).
+  - **Instabox `work` (`Debian GNU/Linux 13 trixie`, `rustc 1.99.0` / `cargo 1.99.0`, `trunk 0.22.3` SHA-256 verified, `webkit2gtk-4.1 2.54.5`, `gtk+-3.0 3.24.49`, `sqlite3 3.46.1`):**
+    - Installed Debian 13 build deps (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`, `libxdo-dev`, `pkg-config`, `libsqlite3-dev`) + `wasm32-unknown-unknown` target; cloned `feat/rust-rewrite` at `50189c2` under `/data/workspace/ideal-goggles` (`CARGO_BUILD_JOBS=2`).
+    - `cargo fmt --all -- --check`: **PASS**
+    - `trunk build --config ui/Trunk.toml`: **PASS** (`45.54s`, `ui/dist/` = `11M` debug)
+    - `cargo clippy` (native workspace + `wasm32-unknown-unknown`, `-D warnings`): **PASS**
+    - `cargo test --workspace --exclude ideal-goggles-ui`: **PASS** (`6 + 2 + 5 + 7 = 20 passed, 0 failed`)
+    - `cargo build -p ideal-goggles-desktop`: **PASS** (`0.51s` incremental); `target/` = **`2.2G`**; disk free `/` **`8.0G`**, `/data` **`13G`**.
+    - Embedded build (`--features tauri/custom-protocol`, `9.10s`) launched live on **`DISPLAY=:1`**: mapped `1020×600` (`IsViewable`), rendered original dot-grid dock icon, enforced strict CSP with zero errors, resolved live `get_app_info` IPC (`VERSION: 1.1.26`, `PLATFORM: linux`, `OFFLINE ONLY: TRUE`, `TELEMETRY: DISABLED`, `MILESTONE: M1.6 — Logging & Error Bridge`), created private `0o700`/`0o600` log files, and navigated cleanly to `#/settings` on `SETTINGS` click (`ThemeSelector`, swatches, badges, `Core UI Primitives` tabs rendered).
+- **Acceptance checks completed:**
+  - [x] Release WASM size measured (`447K` WASM / `548K` total `ui/dist/`).
+  - [x] MSRV `1.99.0` + Debian 13 build/clippy/test gate passed on Instabox `work`.
+  - [x] Strict CSP + custom asset protocol + live `get_app_info` IPC + private rotating log creation verified in real WebKit2GTK `2.54.5` on `DISPLAY=:1`.
+  - [x] Hash navigation (`#/` → `#/settings`) verified interactively inside the native Tauri window.
+  - [x] **Milestone M1 (M1.1–M1.7) complete.**
+- **Unresolved notes / non-blocking observations:**
+  - `[profile.release]` `strip = "symbols"` triggers a `wasm-bindgen` warning that the `target_features` custom section is stripped on `--release` WASM builds; add a dedicated `[profile.wasm-release]` (`inherits = "release"`, `strip = false`) when finalizing packaging / **M6.4**.
+  - Plain `cargo build -p ideal-goggles-desktop` points at `devUrl` (`127.0.0.1:1420`); launching standalone embedded `ui/dist/` requires `--features tauri/custom-protocol` (or `tauri build`).
+  - At `1020×600`, the 5-card `metrics` grid wraps `MILESTONE` onto row 2 (`4 + 1`); cosmetic refinement deferred to **M5.9**.
+  - Deep automated interaction checks for `<dialog>`, `closedby`, `appearance: base-select`, `anchor()`, and `report_frontend_error` IPC remain scoped to **M6.1** E2E tests.
+  - Standalone browser preview still sees a harmless `/favicon.ico` 404 (can copy an icon into `ui/` during packaging / **M6.4**).
+  - Note: Instabox `exec` HTTPS calls enforce ~60s synchronous cap; longer remote builds should use `nohup` + log file polling.
+- **Rollback / cleanup note:** Docs-only commit; revert via `git revert <commit>` on `feat/rust-rewrite`. All temporary test XDG dirs/screenshots/logs on both local VM and `work` were removed (`/data/workspace/ideal-goggles/target` intentionally retained for fast incremental M2+ checks on `work`).
+- **Exact next task:** **M2.1** — Typed configuration store, folder roots validation (segment-aware, fixing legacy prefix-collision bug `D-11`), feature toggles, and atomic persistence (`domain/`, `core/`, `src-tauri/`).
+
+### Exact Prompt for Next Session (M2.1)
 ```text
 Continue the Rust rewrite of this repository.
 
-Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix) first.
-Execute only the next incomplete slice (M1.7: M1 verification gate on Linux, incl. MSRV 1.99.0 check on Instabox work) on branch feat/rust-rewrite (PR #662).
+Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix, §6 Storage Paths) first.
+Execute only the next incomplete slice (M2.1: Typed configuration store, folder roots validation (segment-aware), feature toggles, atomic persistence) on branch feat/rust-rewrite (PR #662).
 Do not redesign unrelated features and do not delete legacy Node/Python code.
 
 Before editing, report:
@@ -654,11 +690,10 @@ Before editing, report:
 - Acceptance checks
 - Any migration or compatibility risk
 
-After verification:
-- Test MSRV 1.99.0 / Debian 13 build (and live WebKit2GTK/CSP/dialog/popover checks if X11 DISPLAY=:1 is active) on Instabox work using Authorization: Bearer $INSTABOX_API_KEY (never print secrets or commit machine/org IDs)
-- Measure optimized release WASM size and confirm ./ci/dev.sh check exits 0
-- Update RUST_MIGRATION.md with exact findings, mark completed work, record blockers
-- Commit and push cleanly to origin feat/rust-rewrite and update Draft PR #662 checklist
+After editing:
+- Run the smallest relevant tests plus ./ci/dev.sh check (fmt, trunk build, clippy native+wasm, cargo test, desktop-check)
+- Update RUST_MIGRATION.md, mark completed work, record failures/blockers
+- Verify no secrets/IDs or build artifacts are staged, commit and push cleanly to origin feat/rust-rewrite, and update Draft PR #662 checklist
 - Stop immediately after the slice deliverable
 - Give the exact prompt for the next session
 ```
