@@ -2,7 +2,10 @@
 
 pub mod commands;
 
-use ideal_goggles_core::{init_file_logging, init_logging, FrontendErrorRateLimiter, LogConfig};
+use ideal_goggles_core::{
+    init_file_logging, init_logging, ConfigStore, FrontendErrorRateLimiter, LogConfig,
+    DEFAULT_CONFIG_FILE_NAME,
+};
 use tauri::Manager;
 
 const DEFAULT_LOG_FILTER: &str = "ideal_goggles=info,warn";
@@ -48,6 +51,33 @@ pub fn run() {
                 }
             }
 
+            let managed_config = match app.path().app_config_dir() {
+                Ok(cfg_dir) => {
+                    let cfg_path = cfg_dir.join(DEFAULT_CONFIG_FILE_NAME);
+                    match ConfigStore::load_or_default(&cfg_path) {
+                        Ok(store) => {
+                            tracing::info!(
+                                roots_count = store.get().roots.len(),
+                                "loaded local configuration store"
+                            );
+                            commands::ManagedConfig::ready(store)
+                        }
+                        Err(err) => {
+                            tracing::error!(
+                                error = %err,
+                                "configuration load failed; existing file left untouched"
+                            );
+                            commands::ManagedConfig::unavailable(err.to_string())
+                        }
+                    }
+                }
+                Err(err) => {
+                    tracing::error!(error = %err, "app_config_dir unavailable");
+                    commands::ManagedConfig::unavailable(err.to_string())
+                }
+            };
+            app.manage(managed_config);
+
             tracing::info!(
                 version = env!("CARGO_PKG_VERSION"),
                 platform = std::env::consts::OS,
@@ -58,7 +88,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
-            commands::report_frontend_error
+            commands::report_frontend_error,
+            commands::get_config,
+            commands::update_config,
+            commands::set_library_roots,
+            commands::remove_library_root,
+            commands::reset_config
         ])
         .run(tauri::generate_context!())
         .expect("error while running Ideal Goggles desktop shell");

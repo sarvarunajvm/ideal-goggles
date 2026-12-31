@@ -1,7 +1,13 @@
-//! Core runtime services, typed errors, offline invariants, and logging setup.
+//! Core runtime services, typed errors, offline invariants, configuration store, and logging setup.
 
+pub mod config;
 pub mod logging;
 
+pub use config::{
+    load_config, normalize_root_path, path_is_within_any_root, path_is_within_root,
+    resolve_storage_layout, root_diff, save_config_atomic, validate_and_dedup_roots,
+    validate_config, validate_root_syntax, ConfigStore, DEFAULT_CONFIG_FILE_NAME,
+};
 use ideal_goggles_domain::{AppInfo, CapabilityState, SubsystemStatus};
 pub use logging::{
     init_file_logging, record_frontend_error, record_frontend_error_limited,
@@ -22,6 +28,18 @@ pub enum CoreError {
     /// Filesystem failure while creating or opening local log files.
     #[error("logging filesystem error: {0}")]
     LoggingIo(String),
+    /// Invalid configuration field value or violated offline/privacy invariant.
+    #[error("invalid configuration: {0}")]
+    ConfigValidation(String),
+    /// JSON serialization or parse failure on local configuration file.
+    #[error("configuration format error: {0}")]
+    ConfigParse(String),
+    /// Filesystem error during atomic configuration load or save.
+    #[error("configuration I/O error: {0}")]
+    ConfigIo(String),
+    /// Invalid, missing, relative, or non-directory library root path.
+    #[error("invalid library root path: {0}")]
+    InvalidRootPath(String),
 }
 
 /// Initializes structured logging once per process using `RUST_LOG` when present.
@@ -57,7 +75,7 @@ pub fn build_app_info(platform: &str) -> AppInfo {
         platform: platform.to_owned(),
         offline_only: true,
         telemetry_enabled: false,
-        milestone: "M1.6 — Logging & Error Bridge".to_owned(),
+        milestone: "M2.1 — Typed Config Store".to_owned(),
         subsystems: vec![
             SubsystemStatus {
                 name: "desktop-shell".to_owned(),

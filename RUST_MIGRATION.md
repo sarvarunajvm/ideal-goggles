@@ -5,9 +5,9 @@
 - **Repository:** `https://github.com/sarvarunajvm/ideal-goggles` (`origin`)
 - **Baseline commit / tag:** `281d206` (`v1.1.26`)
 - **License:** MIT (`Copyright (c) 2023-2024 Ideal Goggles Team`)
-- **Last updated:** 2026-12-30
-- **Current status:** **M1.7 DONE (Milestone M1 COMPLETE)** — Linux desktop gate passed locally (Ubuntu 24.04, `webkit2gtk-4.1 2.52.6`, release WASM `447 KiB`) and on Instabox `work` (Debian 13, `rustc 1.99.0`, `webkit2gtk-4.1 2.54.5`, live X11 Tauri v2 window + embedded CSP + live `get_app_info` IPC + private `0o700`/`0o600` log creation).
-- **Next task:** **M2.1** — Typed configuration store, folder roots validation (segment-aware), feature toggles, atomic persistence.
+- **Last updated:** 2026-12-31
+- **Current status:** **M2.1 DONE** — Typed `AppConfig` store, privacy-first feature toggles (`face_search_enabled = false`, `ocr_enabled`/`ocr_languages` retained), segment-aware folder root containment (`D-11`, `D-14`), typed `StorageLayout` (`D-08`), atomic JSON persistence (`0o700`/`0o600`), and Tauri config IPC verified.
+- **Next task:** **M2.2** — Authoritative SQLite schema + versioned Rust migrations (all 19 indexes, FKs on `exif`/`thumbnails`, `tags`, `ocr`, `consent_records`).
 
 ---
 
@@ -113,7 +113,7 @@ ci/            # dev.sh, original icon generator, Rust CI guide + .github/workfl
 ### Milestone M2 — Data, Config & Legacy Migration (6 slices)
 | Slice | Deliverable | Status |
 |---|---|---|
-| M2.1 | Typed configuration store, folder roots validation (segment-aware), feature toggles, atomic persistence | Pending |
+| M2.1 | Typed configuration store, folder roots validation (segment-aware), feature toggles, atomic persistence | **Done** |
 | M2.2 | Authoritative SQLite schema + versioned Rust migrations (all 19 indexes, FKs on `exif`/`thumbnails`, `tags`, `ocr`, `consent_records`) | Pending |
 | M2.3 | `domain` & `database` repositories for photos, EXIF, embeddings, thumbnails, settings, drive aliases, tags | Pending |
 | M2.4 | Legacy DB compatibility reader & migration (`TEXT`→`REAL` timestamps, `sha1`→SHA-256 note, dual BLOB formats, rollback backup) | Pending |
@@ -676,12 +676,44 @@ Legend for **Legacy Status**:
 - **Rollback / cleanup note:** Docs-only commit; revert via `git revert <commit>` on `feat/rust-rewrite`. All temporary test XDG dirs/screenshots/logs on both local VM and `work` were removed (`/data/workspace/ideal-goggles/target` intentionally retained for fast incremental M2+ checks on `work`).
 - **Exact next task:** **M2.1** — Typed configuration store, folder roots validation (segment-aware, fixing legacy prefix-collision bug `D-11`), feature toggles, and atomic persistence (`domain/`, `core/`, `src-tauri/`).
 
-### Exact Prompt for Next Session (M2.1)
+### M2.1 — Typed Config Store, Segment-Aware Roots & Atomic Persistence (2026-12-31)
+- **Task:** Build typed WASM-compatible configuration models (`domain/src/config.rs`), segment-aware folder root validation and atomic JSON persistence (`core/src/config.rs`), and Tauri IPC wiring (`src-tauri/`) reconciling legacy `backend/src/core/config.py` vs `backend/src/api/config.py` contradictions and fixing `D-08`, `D-11`, and `D-14` containment helpers.
+- **Files created/changed:**
+  - Created: `domain/src/config.rs` (`ThumbnailSize`, `FeatureToggles`, `AppConfig`, `AppConfigPatch`, `ConfigUpdateOutcome`, `StorageLayout`, bounds/default constants + 2 unit tests), `core/src/config.rs` (`resolve_storage_layout`, `path_is_within_root`, `path_is_within_any_root`, `validate_root_syntax`, `normalize_root_path`, `validate_and_dedup_roots`, `root_diff`, `validate_config`, `save_config_atomic`, `load_config`, `ConfigStore` + 5 unit tests).
+  - Modified: `domain/src/lib.rs` (exported `config` module), `core/Cargo.toml` (added existing workspace `serde_json`), `Cargo.lock` (`+ "serde_json"` under `ideal-goggles-core` — zero new external crates), `core/src/lib.rs` (exported `config`, added `ConfigValidation`/`ConfigParse`/`ConfigIo`/`InvalidRootPath` variants to `CoreError`, updated `milestone` to `"M2.1 — Typed Config Store"`), `src-tauri/src/commands.rs` (added `ManagedConfig`, `get_config`, `update_config`, `set_library_roots`, `remove_library_root`, `reset_config` + unit test), `src-tauri/src/lib.rs` (initialized `ManagedConfig` from `app.path().app_config_dir()` preserving corrupt files on startup), `tests/tests/workspace_smoke.rs` (added `config_store_contract_enforces_segment_safety_and_full_reset`), `RUST_MIGRATION.md`.
+  - *Zero legacy Node/Python/Electron files modified or deleted.*
+- **Verification results:**
+  - Prior PR #662 CI (`8dd5857`, M1.7): `Rust Workspace CI` (`52672711918`) and `Quick CI` (`52672711888`) **SUCCESS**.
+  - Secret / ID scan across changed and created files: **clean (`SECRET_SCAN_CLEAN`)**.
+  - Initial `./ci/dev.sh check` caught 2 clippy lints in `core/src/config.rs` (`while_let_on_iterator`, `field_reassign_with_default`); both fixed cleanly.
+  - Final `./ci/dev.sh check` (**exit 0**):
+    - `cargo fmt --all -- --check`: **PASS**
+    - `trunk build --config ui/Trunk.toml`: **PASS** (`ui/dist/` = `11M` debug)
+    - `cargo clippy --workspace --exclude ideal-goggles-ui --all-targets -- -D warnings`: **PASS**
+    - `cargo clippy -p ideal-goggles-ui --target wasm32-unknown-unknown --all-targets -- -D warnings`: **PASS**
+    - `cargo test --workspace --exclude ideal-goggles-ui`: **PASS** (**29 passed, 0 failed**: `core` 11, `desktop` 3, `domain` 7, `workspace_smoke` 8)
+    - `cargo check -p ideal-goggles-desktop`: **PASS**
+  - `target/` = **`2.9G`** (includes cached M1.7 WASM release artifacts); `Cargo.lock` added zero new crates.
+- **Acceptance checks completed:**
+  - [x] Privacy-first defaults enforced: `face_search_enabled = false`, `offline_only = true`, `telemetry_enabled = false`, `batch_size = 32` (`1..=500`), `ocr_enabled = false`, `ocr_languages = ["eng"]` retained instead of dropped.
+  - [x] Segment-aware `path_is_within_root` prevents prefix collision (`/photos/2024` does not match `/photos/2024_vacation/img.jpg`, fixing `D-11`).
+  - [x] `remove_root` removes by canonical/exact path (never fragile numeric index); `reset()` restores **all** fields including `batch_size` (`D-11`).
+  - [x] Typed `StorageLayout.thumbnails_dir` eliminates legacy `THUMBNAIL_DIR` typo (`D-08`).
+  - [x] Atomic persistence (`create_new` sibling temp file w/ `0o600` on Unix + `sync_all` + `rename` + dir `fsync`, `0o700` dir); corrupt JSON fails explicitly without overwriting user data; disconnected external drive roots remain loadable without wiping config.
+  - [x] Minimal Tauri IPC commands (`get_config`, `update_config`, `set_library_roots`, `remove_library_root`, `reset_config`) wired with honest `ManagedConfig` error preservation.
+- **Unresolved notes / blockers:**
+  - Database-side transactional pruning of photos when `set_library_roots` / `remove_library_root` / `reset_config` returns `removed_roots` will be connected once SQLite repositories ship in **M2.2–M2.3**.
+  - Legacy `onboarding-storage` and legacy SQLite `settings` import compatibility tests remain scoped to **M2.4–M2.5**.
+  - Settings UI controls for library roots and toggles remain scoped to **M5.1 / M5.10**.
+- **Rollback / cleanup note:** Revert the M2.1 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `domain/src/config.rs` and `core/src/config.rs` and restores modified manifests/sources).
+- **Exact next task:** **M2.2** — Authoritative SQLite schema + versioned Rust migrations (all 19 indexes, FKs on `exif`/`thumbnails`, `tags`, `ocr`, `consent_records`, FTS5 virtual table).
+
+### Exact Prompt for Next Session (M2.2)
 ```text
 Continue the Rust rewrite of this repository.
 
-Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix, §6 Storage Paths) first.
-Execute only the next incomplete slice (M2.1: Typed configuration store, folder roots validation (segment-aware), feature toggles, atomic persistence) on branch feat/rust-rewrite (PR #662).
+Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix, §6 SQLite Schema) first.
+Execute only the next incomplete slice (M2.2: Authoritative SQLite schema + versioned Rust migrations — all 19 indexes, FKs on exif/thumbnails, tags, ocr, consent_records) on branch feat/rust-rewrite (PR #662).
 Do not redesign unrelated features and do not delete legacy Node/Python code.
 
 Before editing, report:

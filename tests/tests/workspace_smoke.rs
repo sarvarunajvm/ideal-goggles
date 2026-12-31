@@ -1,10 +1,13 @@
 //! Workspace-level contract and offline-policy smoke tests.
 
-use ideal_goggles_core::{build_app_info, init_logging, LogConfig};
-use ideal_goggles_domain::{
-    is_supported_image_extension, AppRoute, CapabilityState, FrontendErrorReport, LogLevel,
-    ThemePreference, MIN_RUST_VERSION,
+use ideal_goggles_core::{
+    build_app_info, init_logging, path_is_within_root, ConfigStore, LogConfig,
 };
+use ideal_goggles_domain::{
+    is_supported_image_extension, AppConfigPatch, AppRoute, CapabilityState, FrontendErrorReport,
+    LogLevel, ThemePreference, MIN_RUST_VERSION,
+};
+use std::path::Path;
 
 #[test]
 fn workspace_crates_report_honest_initial_migration_state() {
@@ -114,4 +117,40 @@ fn frontend_error_report_contract_sanitizes_and_validates_log_config() {
     cfg.validate().expect("default log config must be valid");
     assert_eq!(cfg.max_file_bytes, 10 * 1024 * 1024);
     assert_eq!(cfg.max_rotated_files, 10);
+}
+
+#[test]
+fn config_store_contract_enforces_segment_safety_and_full_reset() {
+    assert!(path_is_within_root(
+        Path::new("/lib/2024/img.jpg"),
+        Path::new("/lib/2024")
+    ));
+    assert!(!path_is_within_root(
+        Path::new("/lib/2024_extra/img.jpg"),
+        Path::new("/lib/2024")
+    ));
+
+    let temp = std::env::temp_dir().join(format!("ig-cfg-smoke-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&temp);
+    let cfg_path = temp.join("config.json");
+
+    let store = ConfigStore::load_or_default(&cfg_path).expect("init store");
+    assert!(!store.get().toggles.face_search_enabled);
+    assert_eq!(store.get().batch_size, 32);
+
+    let updated = store
+        .update(&AppConfigPatch {
+            batch_size: Some(200),
+            ocr_enabled: Some(true),
+            ..AppConfigPatch::default()
+        })
+        .expect("update store");
+    assert_eq!(updated.batch_size, 200);
+    assert!(updated.toggles.ocr_enabled);
+
+    let reset = store.reset().expect("reset store");
+    assert_eq!(reset.config.batch_size, 32);
+    assert!(!reset.config.toggles.ocr_enabled);
+
+    let _ = std::fs::remove_dir_all(&temp);
 }
