@@ -523,30 +523,70 @@ mod tests {
 
     #[test]
     fn segment_aware_root_containment_prevents_prefix_collision() {
-        let root = Path::new("/photos/2024");
-        assert!(path_is_within_root(Path::new("/photos/2024"), root));
-        assert!(path_is_within_root(Path::new("/photos/2024/"), root));
-        assert!(path_is_within_root(
-            Path::new("/photos/2024/summer/img.jpg"),
-            root
-        ));
-        assert!(!path_is_within_root(
-            Path::new("/photos/2024_vacation/img.jpg"),
-            root
-        ));
-        assert!(!path_is_within_root(Path::new("/photos/202"), root));
+        #[cfg(unix)]
+        let (
+            root_s,
+            root_slash,
+            child_s,
+            sibling_s,
+            shorter_s,
+            trav_cand,
+            trav_root,
+            archive_s,
+            archive_child,
+            prefix20240,
+        ) = (
+            "/photos/2024",
+            "/photos/2024/",
+            "/photos/2024/summer/img.jpg",
+            "/photos/2024_vacation/img.jpg",
+            "/photos/202",
+            "/photos/2024/../2023/a.jpg",
+            "/photos/2024/..",
+            "/archive",
+            "/archive/a.png",
+            "/photos/20240/a.png",
+        );
+        #[cfg(windows)]
+        let (
+            root_s,
+            root_slash,
+            child_s,
+            sibling_s,
+            shorter_s,
+            trav_cand,
+            trav_root,
+            archive_s,
+            archive_child,
+            prefix20240,
+        ) = (
+            r"C:\photos\2024",
+            r"C:\photos\2024\",
+            r"C:\photos\2024\summer\img.jpg",
+            r"C:\photos\2024_vacation\img.jpg",
+            r"C:\photos\202",
+            r"C:\photos\2024\..\2023\a.jpg",
+            r"C:\photos\2024\..",
+            r"C:\archive",
+            r"C:\archive\a.png",
+            r"C:\photos\20240\a.png",
+        );
+
+        let root = Path::new(root_s);
+        assert!(path_is_within_root(Path::new(root_s), root));
+        assert!(path_is_within_root(Path::new(root_slash), root));
+        assert!(path_is_within_root(Path::new(child_s), root));
+        assert!(!path_is_within_root(Path::new(sibling_s), root));
+        assert!(!path_is_within_root(Path::new(shorter_s), root));
         assert!(!path_is_within_root(Path::new("photos/2024/a.jpg"), root));
         assert!(!path_is_within_root(
-            Path::new("/photos/2024/../2023/a.jpg"),
-            Path::new("/photos/2024/..")
+            Path::new(trav_cand),
+            Path::new(trav_root)
         ));
 
-        let roots = vec!["/photos/2024".to_owned(), "/archive".to_owned()];
-        assert!(path_is_within_any_root(Path::new("/archive/a.png"), &roots));
-        assert!(!path_is_within_any_root(
-            Path::new("/photos/20240/a.png"),
-            &roots
-        ));
+        let roots = vec![root_s.to_owned(), archive_s.to_owned()];
+        assert!(path_is_within_any_root(Path::new(archive_child), &roots));
+        assert!(!path_is_within_any_root(Path::new(prefix20240), &roots));
     }
 
     #[test]
@@ -583,7 +623,11 @@ mod tests {
 
         cfg.roots = vec!["relative/photos".to_owned()];
         assert!(validate_config(&cfg).is_err());
-        cfg.roots = vec!["/photos/../secret".to_owned()];
+        #[cfg(unix)]
+        let traversal = "/photos/../secret";
+        #[cfg(windows)]
+        let traversal = r"C:\photos\..\secret";
+        cfg.roots = vec![traversal.to_owned()];
         assert!(validate_config(&cfg).is_err());
     }
 
@@ -694,8 +738,13 @@ mod tests {
         );
 
         // Temporarily disconnected absolute root remains loadable.
+        #[cfg(unix)]
+        let offline_root = "/nonexistent-disconnected-drive/photos";
+        #[cfg(windows)]
+        let offline_root = r"Z:\nonexistent-disconnected-drive\photos";
+
         let offline_cfg = AppConfig {
-            roots: vec!["/nonexistent-disconnected-drive/photos".to_owned()],
+            roots: vec![offline_root.to_owned()],
             ..AppConfig::default()
         };
         save_config_atomic(&cfg_path, &offline_cfg).expect("save offline root");

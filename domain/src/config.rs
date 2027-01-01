@@ -87,6 +87,17 @@ impl ThumbnailSize {
             Self::Large => "large",
         }
     }
+
+    /// Parses a stored lowercase thumbnail size preset identifier.
+    #[must_use]
+    pub fn from_db_str(raw: &str) -> Option<Self> {
+        match raw {
+            "small" => Some(Self::Small),
+            "medium" => Some(Self::Medium),
+            "large" => Some(Self::Large),
+            _ => None,
+        }
+    }
 }
 
 /// User-controlled feature toggles with privacy-first defaults.

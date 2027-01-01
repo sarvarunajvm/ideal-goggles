@@ -121,14 +121,17 @@ fn frontend_error_report_contract_sanitizes_and_validates_log_config() {
 
 #[test]
 fn config_store_contract_enforces_segment_safety_and_full_reset() {
-    assert!(path_is_within_root(
-        Path::new("/lib/2024/img.jpg"),
-        Path::new("/lib/2024")
-    ));
-    assert!(!path_is_within_root(
-        Path::new("/lib/2024_extra/img.jpg"),
-        Path::new("/lib/2024")
-    ));
+    #[cfg(unix)]
+    let (inside, outside, root) = ("/lib/2024/img.jpg", "/lib/2024_extra/img.jpg", "/lib/2024");
+    #[cfg(windows)]
+    let (inside, outside, root) = (
+        r"C:\lib\2024\img.jpg",
+        r"C:\lib\2024_extra\img.jpg",
+        r"C:\lib\2024",
+    );
+
+    assert!(path_is_within_root(Path::new(inside), Path::new(root)));
+    assert!(!path_is_within_root(Path::new(outside), Path::new(root)));
 
     let temp = std::env::temp_dir().join(format!("ig-cfg-smoke-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&temp);
@@ -167,4 +170,16 @@ fn authoritative_migrations_registry_contract() {
     let pending =
         ideal_goggles_migrations::plan_pending_migrations(&[]).expect("plan from empty DB");
     assert_eq!(pending.len(), 2);
+}
+
+#[test]
+fn database_open_in_memory_and_migrate_smoke() {
+    let db = ideal_goggles_database::Database::open_in_memory().expect("open & migrate");
+    assert!(db.fts5_enabled().expect("fts5 enabled"));
+    assert_eq!(db.integrity_check().expect("integrity"), "ok");
+    assert_eq!(db.foreign_key_violations().expect("fk check"), 0);
+    assert_eq!(
+        db.schema_version().expect("schema_version").as_deref(),
+        Some("2")
+    );
 }

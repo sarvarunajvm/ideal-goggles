@@ -6,8 +6,8 @@
 - **Baseline commit / tag:** `281d206` (`v1.1.26`)
 - **License:** MIT (`Copyright (c) 2023-2024 Ideal Goggles Team`)
 - **Last updated:** 2027-01-01
-- **Current status:** **M2.2 DONE** (plus M2.1 `windows-latest` CI `#[cfg(unix)]` fix) — Authoritative SQLite schema (`0001` core w/ all 19 indexes, strict numeric timestamps, `exif`/`thumbnails` CASCADE FKs; `0002` normalized `tags`/`photo_tags`, `ocr_text`, `consent_records`, rowid-keyed `photos_fts` FTS5 + 12 sync triggers), SHA-256-checksummed migration registry, tx-control scanner, and real SQLite (`3.45.1` FTS5 + `3.50.6` CLI `0001`) tests verified.
-- **Next task:** **M2.3** — Wire live `rusqlite` (`bundled` + FTS5) migration runner & implement `domain`/`database` repositories (**prerequisite:** `crates.io` access or pre-vendored `rusqlite`).
+- **Current status:** **M2.3 DONE** (plus Windows-path test fixes for `core` and `workspace_smoke`) — Live `rusqlite 0.44.0` (`bundled` SQLite + `ENABLE_FTS5`) migration runner, typed WASM-compatible `domain::records`, `Database` wrapper (WAL, `0o700`/`0o600`), and parameterized repositories for `photos`, `exif`, `embeddings`, `thumbnails`, `settings`, `drive_aliases`, `tags`, `ocr_text`, and `consent_records` verified.
+- **Next task:** **M2.4** — Legacy DB compatibility reader & migration (`TEXT`→`REAL` timestamps, `sha1`→SHA-256 note, dual BLOB formats, rollback backup).
 
 ---
 
@@ -114,8 +114,8 @@ ci/            # dev.sh, original icon generator, Rust CI guide + .github/workfl
 | Slice | Deliverable | Status |
 |---|---|---|
 | M2.1 | Typed configuration store, folder roots validation (segment-aware), feature toggles, atomic persistence | **Done** |
-| M2.2 | Authoritative SQLite schema + versioned Rust migrations (all 19 indexes, FKs on `exif`/`thumbnails`, `tags`, `ocr`, `consent_records`) | **Done** *(live `rusqlite` runner queued for M2.3)* |
-| M2.3 | `domain` & `database` repositories for photos, EXIF, embeddings, thumbnails, settings, drive aliases, tags (+ live `rusqlite` migration runner) | Pending *(blocked on `crates.io` / `rusqlite`)* |
+| M2.2 | Authoritative SQLite schema + versioned Rust migrations (all 19 indexes, FKs on `exif`/`thumbnails`, `tags`, `ocr`, `consent_records`) | **Done** |
+| M2.3 | `domain` & `database` repositories for photos, EXIF, embeddings, thumbnails, settings, drive aliases, tags (+ live `rusqlite` migration runner) | **Done** |
 | M2.4 | Legacy DB compatibility reader & migration (`TEXT`→`REAL` timestamps, `sha1`→SHA-256 note, dual BLOB formats, rollback backup) | Pending |
 | M2.5 | Legacy `onboarding-storage` & config import compatibility tests | Pending |
 | M2.6 | M2 integration tests with real SQLite fixtures & M2 verification gate | Pending |
@@ -751,15 +751,55 @@ Legend for **Legacy Status**:
 - **Rollback / cleanup note:** Revert the M2.2 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `migrations/sql/` and `migrations/tests/schema_sqlite.rs`, and restores `Cargo.toml`, `Cargo.lock`, `core/src/config.rs`, `migrations/Cargo.toml`, `migrations/src/lib.rs`, `tests/tests/workspace_smoke.rs`).
 - **Exact next task:** **M2.3** — Wire live `rusqlite` (`bundled` + FTS5) migration runner in `migrations/` & implement `domain`/`database` repositories for photos, EXIF, embeddings, thumbnails, settings, drive aliases, tags, OCR, and consent records (**requires `crates.io` access or pre-vendored `rusqlite`**).
 
-### Exact Prompt for Next Session (M2.3)
+### M2.3 — Live `rusqlite` Migration Runner & Typed Repositories (+ Windows Test Fixes) (2027-01-01)
+- **Task:** Add `rusqlite 0.44.0` (`bundled` SQLite + `ENABLE_FTS5`, MSRV `1.89.0` ≤ `1.99.0`), implement the live atomic migration runner in `migrations/`, add typed WASM-compatible record models in `domain::records`, implement `Database` and parameterized SQLite repositories in `database/`, and fix the Windows-path unit tests surfaced by CI run `53083099926` on `6efcad3` (`Format Check`, `ubuntu-latest`, and `macos-latest` all passed).
+- **Files created/changed:**
+  - Created:
+    - `domain/src/records.rs` (`NewPhoto`, `PhotoRecord`, `ExifRecord`, `EmbeddingBlobFormat`, `EmbeddingRecord`, `ThumbnailRecord`, `SettingRecord`, `DriveAliasRecord`, `TagRecord`, `OcrTextRecord`, `ConsentFeature`, `NewConsentRecord`, `ConsentRecord` + roundtrip unit test).
+    - `migrations/src/runner.rs` (`MigrationReport`, `now_epoch_secs`, `apply_connection_pragmas`, `sqlite_compile_options`, `has_fts5`, `read_applied_migrations`, `run_migrations`, `run_migrations_with` using `TransactionBehavior::Immediate` per pending migration).
+    - `migrations/tests/runner_sqlite.rs` (3 live bundled-SQLite tests: idempotency + FTS5 + all 19+3 indexes, checksum drift / newer version / invalid timestamp refusal, atomic rollback on failing migration DDL).
+    - `database/src/error.rs` (`DatabaseError`).
+    - `database/src/repos.rs` (parameterized repositories for `photos` incl. PK-preserving `upsert_photo` & segment-aware `delete_photos_under_root` escaping `\`, `%`, `_`, `exif`, `embeddings`, `thumbnails`, `settings`, `drive_aliases`, `tags`/`photo_tags`, `ocr_text`, and append-only `consent_records`).
+    - `database/tests/repositories.rs` (3 live bundled-SQLite tests: private on-disk `0o700`/`0o600` open/reopen, full CRUD + FTS5 trigger sync + tag rename + cascade delete + consent audit trail, segment-aware root delete across POSIX/Windows paths + `%`/`_` literal escaping + pagination + transaction rollback).
+  - Modified:
+    - `Cargo.toml` (`rusqlite = { version = "0.44.0", features = ["bundled"] }`), `Cargo.lock` (`+80` lines: `rusqlite 0.44.0`, `libsqlite3-sys 0.41.0`, minimal transitive deps).
+    - `core/src/config.rs` (`#[cfg(unix)]` / `#[cfg(windows)]` absolute paths in `segment_aware_root_containment_prevents_prefix_collision`, `validation_enforces_bounds_offline_invariants_and_ocr_codes`, and `corrupt_config_returns_error_without_overwriting_and_offline_root_loads`).
+    - `domain/src/config.rs` (`ThumbnailSize::from_db_str`), `domain/src/lib.rs` (exported `records` module).
+    - `migrations/Cargo.toml` (added `rusqlite`), `migrations/src/lib.rs` (exported `runner`, added `InvalidTimestamp`/`Sqlite` variants to `MigrationError`, extracted `plan_pending_migrations_with`).
+    - `database/Cargo.toml`, `database/src/lib.rs` (`Database` handle: `open`, `open_in_memory`, `with_transaction`, `fts5_enabled`, `schema_version`, `integrity_check`, `foreign_key_violations`).
+    - `tests/tests/workspace_smoke.rs` (platform-appropriate absolute paths in config contract test + `database_open_in_memory_and_migrate_smoke`).
+    - `RUST_MIGRATION.md`.
+  - *Zero legacy Node/Python/Electron files modified or deleted.*
+- **Verification results:**
+  - **Prior M2.2 CI (`6efcad3`):** `Quick CI` (`53083099918`) **SUCCESS**; `Rust Workspace CI` (`53083099926`): `Format Check`, `ubuntu-latest`, and `macos-latest` **SUCCESS**; `windows-latest` **FAILURE** solely due to hardcoded Unix test paths in `core/src/config.rs` (fixed here).
+  - **Bug caught & fixed by real SQLite test:** First run of `database/tests/repositories.rs` caught an escaping bug in `delete_photos_under_root` (`win_pattern` used a single `\` before `%` under `ESCAPE '\'`, matching literal `%` instead of backslash + wildcard). Fixed to `format!("{escaped}\\\\%")`.
+  - **`cargo fmt --all && ./ci/dev.sh check` (exit 0):**
+    - `cargo fmt --all -- --check`: **PASS**
+    - `trunk build --config ui/Trunk.toml`: **PASS** (`ui/dist/` = `11M` debug)
+    - `cargo clippy` (native workspace + `wasm32-unknown-unknown`, `-D warnings`): **PASS**
+    - `cargo test --workspace --exclude ideal-goggles-ui`: **42 passed, 0 failed** (`core` 11, `database` 3 `repositories`, `desktop` 3, `domain` 8, `migrations` 3 unit + 3 `runner_sqlite` + 1 `schema_sqlite`, `workspace_smoke` 10)
+    - `cargo check -p ideal-goggles-desktop`: **PASS**
+  - Secret / ID scan: **clean** (`"/photos/../secret"` test path, existing comment, `"Image format token"` docstring only).
+  - `target/` = **`3.4G`** (`+0.3G` vs M2.2 for bundled `libsqlite3-sys`), `ui/dist/` = **`11M`**, `Cargo.lock` = `+80` insertions.
+- **Acceptance checks completed:**
+  - [x] `crates.io` accessible; `rusqlite 0.44.0` (`bundled` SQLite, `ENABLE_FTS5` confirmed via `PRAGMA compile_options`) integrated with MSRV `1.89.0` ≤ `1.99.0`.
+  - [x] Atomic `BEGIN IMMEDIATE` migration runner verifies SHA-256 checksums, refuses newer versions without mutating `schema_migrations`, rejects invalid timestamps, rolls back failed DDL atomically, and is idempotent.
+  - [x] Typed WASM-compatible `domain::records` and parameterized `database::repos` pass real bundled-SQLite CRUD, pagination, `ON DELETE CASCADE`, FTS5 trigger sync, tag rename, append-only `consent_records`, transaction rollback, and Unix `0o700`/`0o600` file-mode tests.
+  - [x] `delete_photos_under_root` enforces segment boundaries across POSIX and Windows separators and escapes SQL `LIKE` metacharacters (`\`, `%`, `_`), fixing `D-11`.
+  - [x] Hardcoded Unix paths removed from `core/src/config.rs` and `tests/tests/workspace_smoke.rs` tests for `windows-latest` CI compatibility.
+- **Unresolved notes / blockers:**
+  - `migrations::status()` and `database::status()` intentionally remain `CapabilityState::NotYetMigrated` until legacy compatibility migration (**M2.4**), config import (**M2.5**), and the **M2.6** verification gate complete.
+  - Encrypted `people` / `faces` repositories remain scoped to **M4.8–M4.10** (do not store plaintext biometric vectors in new code paths).
+  - Instabox `work` (Debian 13 / `rustc 1.99.0`) rebuild check with bundled `libsqlite3-sys` C compilation should be verified during **M2.6** gate.
+- **Rollback / cleanup note:** Revert the M2.3 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `domain/src/records.rs`, `migrations/src/runner.rs`, `migrations/tests/runner_sqlite.rs`, `database/src/error.rs`, `database/src/repos.rs`, `database/tests/repositories.rs`, and restores modified manifests/sources).
+- **Exact next task:** **M2.4** — Legacy DB compatibility reader & migration (`TEXT`→`REAL` timestamps, `sha1`→SHA-256 note, dual BLOB formats, rollback backup).
+
+### Exact Prompt for Next Session (M2.4)
 ```text
 Continue the Rust rewrite of this repository.
 
 Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix, §6 SQLite Schema) first.
-Check whether crates.io (or pre-vendored rusqlite in /opt/cargo) is available before editing.
-- If rusqlite IS available: execute slice M2.3 (wire live rusqlite `bundled` SQLite + FTS5 migration runner in migrations/ and implement typed domain/database repositories for photos, EXIF, embeddings, thumbnails, settings, drive_aliases, tags, ocr_text, and consent_records) on branch feat/rust-rewrite (PR #662).
-- If crates.io is still blocked and rusqlite is not vendored: do NOT bypass egress restrictions via external hosts and do NOT fake SQLite with mocks; report the blocker clearly and stop cleanly (or ask the user to enable crates.io access / vendor rusqlite).
-
+Execute only the next incomplete slice (M2.4: Legacy DB compatibility reader & migration — TEXT->REAL timestamps, sha1->SHA-256 note, dual BLOB formats, rollback backup, quarantining plaintext legacy face vectors without enabling face recognition) on branch feat/rust-rewrite (PR #662).
 Do not redesign unrelated features and do not delete legacy Node/Python code.
 
 Before editing, report:

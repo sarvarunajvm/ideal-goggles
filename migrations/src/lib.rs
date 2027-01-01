@@ -1,12 +1,16 @@
-//! Authoritative SQLite schema and versioned migration registry for Ideal Goggles.
+//! Authoritative SQLite schema, versioned migration registry, and live `rusqlite`
+//! runner for Ideal Goggles.
 //!
 //! Embedded SQL files live under `migrations/sql/` and serve as the single source
 //! of truth replacing legacy dual Alembic / raw-SQL scripts (`D-19`).
-//!
-//! Note: Wiring the live Rust `rusqlite` (`bundled` SQLite + FTS5) runner is queued
-//! for M2.3 once `crates.io` access is available to add `rusqlite` to `Cargo.lock`.
+
+pub mod runner;
 
 use ideal_goggles_domain::CapabilityState;
+pub use runner::{
+    apply_connection_pragmas, has_fts5, now_epoch_secs, read_applied_migrations, run_migrations,
+    run_migrations_with, sqlite_compile_options, MigrationReport,
+};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -120,6 +124,12 @@ pub enum MigrationError {
         /// Highest schema version known to this build.
         supported: u32,
     },
+    /// Supplied `applied_at` epoch timestamp is non-finite or negative.
+    #[error("invalid migration timestamp: {0}")]
+    InvalidTimestamp(String),
+    /// Underlying SQLite error raised while inspecting or executing migrations.
+    #[error("sqlite migration error: {0}")]
+    Sqlite(String),
 }
 
 /// Reports the current native implementation status of this crate.
@@ -192,14 +202,24 @@ pub fn validate_registry(migrations: &[Migration]) -> Result<(), MigrationError>
 pub fn plan_pending_migrations(
     applied: &[(u32, String)],
 ) -> Result<Vec<&'static Migration>, MigrationError> {
-    validate_registry(MIGRATIONS)?;
+    plan_pending_migrations_with(MIGRATIONS, applied)
+}
+
+/// Checks applied `(version, checksum_sha256)` pairs against an explicit migration slice
+/// and returns pending migrations in ascending version order.
+pub fn plan_pending_migrations_with<'a>(
+    migrations: &'a [Migration],
+    applied: &[(u32, String)],
+) -> Result<Vec<&'a Migration>, MigrationError> {
+    validate_registry(migrations)?;
+    let supported = migrations.last().map(|m| m.version).unwrap_or(0);
 
     for (version, recorded_checksum) in applied {
-        let Some(known) = MIGRATIONS.iter().find(|m| m.version == *version) else {
-            if *version > LATEST_SCHEMA_VERSION {
+        let Some(known) = migrations.iter().find(|m| m.version == *version) else {
+            if *version > supported {
                 return Err(MigrationError::UnsupportedNewerVersion {
                     found: *version,
-                    supported: LATEST_SCHEMA_VERSION,
+                    supported,
                 });
             }
             return Err(MigrationError::InvalidRegistry(format!(
@@ -219,7 +239,7 @@ pub fn plan_pending_migrations(
     }
 
     let applied_versions: HashSet<u32> = applied.iter().map(|(v, _)| *v).collect();
-    let pending = MIGRATIONS
+    let pending = migrations
         .iter()
         .filter(|m| !applied_versions.contains(&m.version))
         .collect();

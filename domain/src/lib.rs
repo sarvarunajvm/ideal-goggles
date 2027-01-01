@@ -3,6 +3,7 @@
 //! No I/O, network access, or platform-specific dependencies belong in this crate.
 
 pub mod config;
+pub mod records;
 
 pub use config::{
     AppConfig, AppConfigPatch, ConfigUpdateOutcome, FeatureToggles, StorageLayout, ThumbnailSize,
@@ -10,6 +11,11 @@ pub use config::{
     DEFAULT_MAX_WORKERS, DEFAULT_THUMBNAIL_QUALITY, MAX_BATCH_SIZE, MAX_MAX_MEMORY_MB,
     MAX_MAX_WORKERS, MAX_OCR_LANGUAGES, MAX_THUMBNAIL_QUALITY, MIN_BATCH_SIZE, MIN_MAX_MEMORY_MB,
     MIN_MAX_WORKERS, MIN_THUMBNAIL_QUALITY,
+};
+pub use records::{
+    ConsentFeature, ConsentRecord, DriveAliasRecord, EmbeddingBlobFormat, EmbeddingRecord,
+    ExifRecord, NewConsentRecord, NewPhoto, OcrTextRecord, PhotoRecord, SettingRecord, TagRecord,
+    ThumbnailRecord,
 };
 use serde::{Deserialize, Serialize};
 

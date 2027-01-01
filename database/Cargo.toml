@@ -10,6 +10,10 @@ rust-version.workspace = true
 
 [dependencies]
 ideal-goggles-domain.workspace = true
+ideal-goggles-migrations.workspace = true
+rusqlite.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
 
 [lints]
 workspace = true
