@@ -6,8 +6,8 @@
 - **Baseline commit / tag:** `281d206` (`v1.1.26`)
 - **License:** MIT (`Copyright (c) 2023-2024 Ideal Goggles Team`)
 - **Last updated:** 2027-01-01
-- **Current status:** **M2.3 DONE** (plus Windows-path test fixes for `core` and `workspace_smoke`) — Live `rusqlite 0.44.0` (`bundled` SQLite + `ENABLE_FTS5`) migration runner, typed WASM-compatible `domain::records`, `Database` wrapper (WAL, `0o700`/`0o600`), and parameterized repositories for `photos`, `exif`, `embeddings`, `thumbnails`, `settings`, `drive_aliases`, `tags`, `ocr_text`, and `consent_records` verified.
-- **Next task:** **M2.4** — Legacy DB compatibility reader & migration (`TEXT`→`REAL` timestamps, `sha1`→SHA-256 note, dual BLOB formats, rollback backup).
+- **Current status:** **MILESTONE M2 COMPLETE (M2.1–M2.6 DONE)** — Authoritative SQLite schema (`0001` + `0002` + FTS5), bundled `rusqlite 0.44.0` runner & typed repositories, legacy DB migration w/ `VACUUM INTO` rollback backup & plaintext face quarantine, Zustand `onboarding-storage` + legacy `settings` import, and real-fixture M2.6 gate verified on Ubuntu 24.04, Debian 13 MSRV `1.99.0` (`work`), macOS, and Windows CI. `migrations::status()` and `database::status()` are now `CapabilityState::Ready`.
+- **Next task:** **M3.1** — Bounded incremental file crawler (canonical path + size + mtime + SHA-256 diffing, corrupted-file isolation).
 
 ---
 
@@ -116,9 +116,9 @@ ci/            # dev.sh, original icon generator, Rust CI guide + .github/workfl
 | M2.1 | Typed configuration store, folder roots validation (segment-aware), feature toggles, atomic persistence | **Done** |
 | M2.2 | Authoritative SQLite schema + versioned Rust migrations (all 19 indexes, FKs on `exif`/`thumbnails`, `tags`, `ocr`, `consent_records`) | **Done** |
 | M2.3 | `domain` & `database` repositories for photos, EXIF, embeddings, thumbnails, settings, drive aliases, tags (+ live `rusqlite` migration runner) | **Done** |
-| M2.4 | Legacy DB compatibility reader & migration (`TEXT`→`REAL` timestamps, `sha1`→SHA-256 note, dual BLOB formats, rollback backup) | Pending |
-| M2.5 | Legacy `onboarding-storage` & config import compatibility tests | Pending |
-| M2.6 | M2 integration tests with real SQLite fixtures & M2 verification gate | Pending |
+| M2.4 | Legacy DB compatibility reader & migration (`TEXT`→`REAL` timestamps, `sha1`→SHA-256 note, dual BLOB formats, rollback backup) | **Done** |
+| M2.5 | Legacy `onboarding-storage` & config import compatibility tests | **Done** |
+| M2.6 | M2 integration tests with real SQLite fixtures & M2 verification gate | **Done** |
 
 ### Milestone M3 — Ingestion, Media & Offline OCR (9 slices)
 | Slice | Deliverable | Status |
@@ -794,12 +794,58 @@ Legend for **Legacy Status**:
 - **Rollback / cleanup note:** Revert the M2.3 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `domain/src/records.rs`, `migrations/src/runner.rs`, `migrations/tests/runner_sqlite.rs`, `database/src/error.rs`, `database/src/repos.rs`, `database/tests/repositories.rs`, and restores modified manifests/sources).
 - **Exact next task:** **M2.4** — Legacy DB compatibility reader & migration (`TEXT`→`REAL` timestamps, `sha1`→SHA-256 note, dual BLOB formats, rollback backup).
 
-### Exact Prompt for Next Session (M2.4)
+### M2.4–M2.6 — Legacy DB Migration, Onboarding/Config Import & Milestone M2 Verification Gate (2027-01-01)
+- **Task:** Complete the remainder of **Milestone M2 — Data, Config & Legacy Migration** (`M2.4`, `M2.5`, `M2.6`) on branch `feat/rust-rewrite` (`130b966`), promote `migrations::status()` and `database::status()` to `CapabilityState::Ready`, and verify across Ubuntu 24.04, GitHub Actions (`ubuntu-latest`, `macos-latest`, `windows-latest`), and Debian GNU/Linux 13 (`trixie`) MSRV `rustc 1.99.0` on Instabox `work`.
+- **Files created/changed (`130b966`):**
+  - Created:
+    - `migrations/src/legacy.rs` (**M2.4**: `LegacyMigrationReport`, pure-Rust proleptic Gregorian `parse_legacy_timestamp_str` & `coerce_legacy_timestamp`, dual BLOB decoders `decode_legacy_clip_embedding_blob` & `decode_legacy_face_vector_blob`, read-only source `VACUUM INTO` private `0o600` `create_rollback_backup`, atomic `migrate_legacy_database` & `migrate_legacy_into_connection` enforcing `integrity_check == "ok"`, zero FK violations, orphan filtering, deterministic duplicate `drive_aliases` renaming, plaintext `people`/`faces` quarantine w/ `encrypted = 0, active/verified = 0`, explicit `granted = 0` consent record, and `face_search_enabled = 'false'` override; never loads Python `pickle` or FAISS `.bin` files).
+    - `migrations/tests/legacy_migration.rs` (2 real-SQLite tests using exact `backend/src/db/migrations/001_initial_schema.sql`).
+    - `domain/src/legacy.rs` (**M2.5**: WASM-compatible `LegacyOnboardingState`, `LegacyOnboardingImportResult`, `LegacyConfigImportResult`).
+    - `core/src/legacy_import.rs` (**M2.5**: `parse_legacy_onboarding_json` handling Zustand persist v1 envelope + bare state object, `import_legacy_settings_entries` enforcing `face_search_enabled = false` / `offline_only = true` / `telemetry_enabled = false`, retaining OCR fields, preserving disconnected roots with warnings while rejecting existing non-directories & traversal, `merge_legacy_onboarding_into_config` + 2 unit tests).
+    - `tests/tests/m2_gate.rs` (**M2.6**: end-to-end real-SQLite legacy fixture gate across M2.4 → `Database::open` → M2.5 → `save_config_atomic` / `ConfigStore` → FTS5 filename/EXIF/OCR/tag queries → segment-aware `delete_photos_under_root`).
+  - Modified:
+    - `migrations/src/lib.rs` (exported `legacy`, added `InvalidData`/`Io` variants to `MigrationError`, promoted `status()` to `CapabilityState::Ready`).
+    - `database/src/lib.rs` (promoted `status()` to `CapabilityState::Ready`).
+    - `domain/src/lib.rs` (exported `legacy`).
+    - `core/src/lib.rs` (exported `legacy_import`, updated `build_app_info` `milestone` to `"M2.6 — Data & Migration Gate"` and `"database"` subsystem to `CapabilityState::Ready`).
+    - `tests/Cargo.toml` / `Cargo.lock` (`+1` line exposing already-locked `rusqlite` as dev-dependency — **zero new external crates**).
+    - `tests/tests/workspace_smoke.rs` (updated `migrations` and `database` status assertions to `CapabilityState::Ready`).
+    - `RUST_MIGRATION.md`.
+  - *Zero legacy Node/Python/Electron files modified or deleted.*
+- **Verification results:**
+  - **Prior M2.3 CI (`d3e826c`):** `Rust Workspace CI` (`53093049162`) and `Quick CI` (`53093049164`) **SUCCESS** across `Format Check`, `ubuntu-latest`, `macos-latest`, and `windows-latest`.
+  - **Local Ubuntu 24.04 (`rustc 1.100.0`):** `cargo fmt --all && ./ci/dev.sh check` (**exit 0**):
+    - `cargo fmt --all -- --check`: **PASS**
+    - `trunk build --config ui/Trunk.toml`: **PASS** (`ui/dist/` = `11M` debug)
+    - `cargo clippy` (native workspace + `wasm32-unknown-unknown`, `-D warnings`): **PASS**
+    - `cargo test --workspace --exclude ideal-goggles-ui`: **47 passed, 0 failed** (`core` 13, `database` 3 `repositories`, `desktop` 3, `domain` 8, `migrations` 3 unit + 2 `legacy_migration` + 3 `runner_sqlite` + 1 `schema_sqlite`, `tests` 1 `m2_gate` + 10 `workspace_smoke`)
+    - `cargo check -p ideal-goggles-desktop`: **PASS**
+    - `target/` = **`3.5G`**, `ui/dist/` = **`11M`**, `Cargo.lock` = `+1` line; secret / ID scan clean.
+  - **M2.4–M2.6 GitHub Actions CI (`130b966`):**
+    - `Rust Workspace CI` (`53094425428`): **SUCCESS** (`Format Check`, `ubuntu-latest`, `macos-latest`, `windows-latest` all **PASS**).
+    - `Quick CI` (`53094425400`): **SUCCESS**.
+  - **Instabox `work` (`Debian GNU/Linux 13 trixie`, `rustc 1.99.0 (b940084d7 2026-09-28)`, `cargo 1.99.0`, `CARGO_BUILD_JOBS=2`):**
+    - `FMT_OK`, `CLIPPY_OK` (native workspace + `wasm32-unknown-unknown`, `-D warnings`), `TEST_OK` (**47 passed, 0 failed**), `EXIT=0`.
+    - `target/` = **`2.9G`**; disk free `/` **`8.0G`**, `/data` **`12G`**; temporary `/data/tmp/m26.log` and `/data/tmp/run_m26.sh` removed.
+- **Acceptance checks completed:**
+  - [x] M2.4 rollback backup (`VACUUM INTO`, private `0o600` on Unix) leaves source legacy DB byte-for-byte untouched.
+  - [x] M2.4 coerces `TEXT` (`datetime('now')`, ISO-8601 w/ TZ & fraction) → Unix `REAL`, preserves legacy `sha1` while reporting non-64-hex counts, decodes raw `f32` embedding blobs & `<I`-prefixed face headers, drops orphan `exif`/`thumbnails`/`embeddings`/`faces`, renames duplicate `drive_aliases.alias`, quarantines plaintext `people`/`faces` (`encrypted = 0, active/verified = 0`) with explicit `granted = 0` consent record, and overrides `face_search_enabled = 'true'` to `'false'`.
+  - [x] M2.5 imports Zustand `onboarding-storage` v1 JSON (and bare state) + legacy SQLite `settings`, independently blocks `face_search_enabled = true`, retains OCR settings, preserves disconnected drive roots with warning, and rejects existing non-directories & traversal.
+  - [x] M2.6 end-to-end real-SQLite fixture test passes; `migrations::status()` and `database::status()` promoted to `CapabilityState::Ready`.
+  - [x] **Milestone M2 (M2.1–M2.6) complete across Linux, macOS, Windows, and Debian 13 MSRV `1.99.0`.**
+- **Unresolved notes / non-blocking observations:**
+  - `libsqlite3-sys` bundled build enforces `FOREIGN KEY` constraints cleanly; test fixtures seeding legacy orphan rows must explicitly run `PRAGMA foreign_keys = OFF;` before inserting orphans (already done in `legacy_migration.rs`).
+  - Encrypted `people`/`faces` repositories remain scoped to **M4.8–M4.10**; Tauri DB startup / IPC wiring connects as crawler/search/settings UI slices land in M3–M5.
+  - Prior non-blocking M1.7 notes remain scheduled for **M5.9** (`1020×600` `4+1` `metrics` wrap) and **M6.4** (`[profile.wasm-release]` w/ `strip = false`, `/favicon.ico`).
+- **Rollback / cleanup note:** Revert `130b966` (and the accompanying `RUST_MIGRATION.md` commit) on `feat/rust-rewrite` via `git revert`.
+- **Exact next task:** **M3.1** — Bounded incremental file crawler (canonical path + size + mtime + SHA-256 diffing, corrupted-file isolation) in `indexing/`.
+
+### Exact Prompt for Next Session (M3.1)
 ```text
 Continue the Rust rewrite of this repository.
 
 Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix, §6 SQLite Schema) first.
-Execute only the next incomplete slice (M2.4: Legacy DB compatibility reader & migration — TEXT->REAL timestamps, sha1->SHA-256 note, dual BLOB formats, rollback backup, quarantining plaintext legacy face vectors without enabling face recognition) on branch feat/rust-rewrite (PR #662).
+Execute only the next incomplete slice (M3.1: Bounded incremental file crawler — canonical path + size + mtime + SHA-256 diffing, corrupted-file isolation, fixing legacy D-10/F-22 where crawler never diffed against DB) on branch feat/rust-rewrite (PR #662).
 Do not redesign unrelated features and do not delete legacy Node/Python code.
 
 Before editing, report:
