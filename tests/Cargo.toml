@@ -19,6 +19,7 @@ ideal-goggles-media.workspace = true
 ideal-goggles-migrations.workspace = true
 ideal-goggles-ocr.workspace = true
 ideal-goggles-search.workspace = true
+rusqlite.workspace = true
 serde_json.workspace = true
 
 [lints]

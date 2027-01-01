@@ -11,14 +11,8 @@ use std::path::Path;
 
 #[test]
 fn workspace_crates_report_honest_initial_migration_state() {
-    assert_eq!(
-        ideal_goggles_migrations::status(),
-        CapabilityState::NotYetMigrated
-    );
-    assert_eq!(
-        ideal_goggles_database::status(),
-        CapabilityState::NotYetMigrated
-    );
+    assert_eq!(ideal_goggles_migrations::status(), CapabilityState::Ready);
+    assert_eq!(ideal_goggles_database::status(), CapabilityState::Ready);
     assert_eq!(
         ideal_goggles_indexing::status(),
         CapabilityState::NotYetMigrated

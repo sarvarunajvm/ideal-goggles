@@ -21,12 +21,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Reports the current native implementation status of this crate.
-///
-/// Stays [`CapabilityState::NotYetMigrated`] until legacy DB migration (M2.4),
-/// config import (M2.5), and the M2.6 verification gate complete.
 #[must_use]
 pub const fn status() -> CapabilityState {
-    CapabilityState::NotYetMigrated
+    CapabilityState::Ready
 }
 
 /// Owned handle to a migrated local Ideal Goggles SQLite database.

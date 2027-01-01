@@ -1797,6 +1797,7 @@ dependencies = [
  "ideal-goggles-migrations",
  "ideal-goggles-ocr",
  "ideal-goggles-search",
+ "rusqlite",
  "serde_json",
 ]
 

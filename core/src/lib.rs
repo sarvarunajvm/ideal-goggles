@@ -1,6 +1,7 @@
 //! Core runtime services, typed errors, offline invariants, configuration store, and logging setup.
 
 pub mod config;
+pub mod legacy_import;
 pub mod logging;
 
 pub use config::{
@@ -9,6 +10,10 @@ pub use config::{
     validate_config, validate_root_syntax, ConfigStore, DEFAULT_CONFIG_FILE_NAME,
 };
 use ideal_goggles_domain::{AppInfo, CapabilityState, SubsystemStatus};
+pub use legacy_import::{
+    import_legacy_settings_entries, merge_legacy_onboarding_into_config,
+    parse_legacy_onboarding_json, MAX_LEGACY_ONBOARDING_VERSION,
+};
 pub use logging::{
     init_file_logging, record_frontend_error, record_frontend_error_limited,
     FrontendErrorRateLimiter, LogConfig, LogHandle, RotatingFileWriter, SharedRotatingWriter,
@@ -75,7 +80,7 @@ pub fn build_app_info(platform: &str) -> AppInfo {
         platform: platform.to_owned(),
         offline_only: true,
         telemetry_enabled: false,
-        milestone: "M2.1 — Typed Config Store".to_owned(),
+        milestone: "M2.6 — Data & Migration Gate".to_owned(),
         subsystems: vec![
             SubsystemStatus {
                 name: "desktop-shell".to_owned(),
@@ -84,8 +89,8 @@ pub fn build_app_info(platform: &str) -> AppInfo {
             },
             SubsystemStatus {
                 name: "database".to_owned(),
-                state: CapabilityState::NotYetMigrated,
-                target_slice: "M2.2".to_owned(),
+                state: CapabilityState::Ready,
+                target_slice: "M2.6".to_owned(),
             },
             SubsystemStatus {
                 name: "indexing".to_owned(),
@@ -134,7 +139,11 @@ mod tests {
         assert!(info
             .subsystems
             .iter()
-            .filter(|s| s.name != "desktop-shell")
+            .any(|s| s.name == "database" && s.state == CapabilityState::Ready));
+        assert!(info
+            .subsystems
+            .iter()
+            .filter(|s| s.name != "desktop-shell" && s.name != "database")
             .all(|s| s.state == CapabilityState::NotYetMigrated));
     }
 }

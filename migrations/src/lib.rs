@@ -4,9 +4,15 @@
 //! Embedded SQL files live under `migrations/sql/` and serve as the single source
 //! of truth replacing legacy dual Alembic / raw-SQL scripts (`D-19`).
 
+pub mod legacy;
 pub mod runner;
 
 use ideal_goggles_domain::CapabilityState;
+pub use legacy::{
+    coerce_legacy_timestamp, create_rollback_backup, decode_legacy_clip_embedding_blob,
+    decode_legacy_face_vector_blob, migrate_legacy_database, migrate_legacy_into_connection,
+    parse_legacy_timestamp_str, LegacyMigrationReport,
+};
 pub use runner::{
     apply_connection_pragmas, has_fts5, now_epoch_secs, read_applied_migrations, run_migrations,
     run_migrations_with, sqlite_compile_options, MigrationReport,
@@ -127,18 +133,21 @@ pub enum MigrationError {
     /// Supplied `applied_at` epoch timestamp is non-finite or negative.
     #[error("invalid migration timestamp: {0}")]
     InvalidTimestamp(String),
+    /// Legacy database value could not be parsed or decoded safely.
+    #[error("invalid legacy data: {0}")]
+    InvalidData(String),
+    /// Filesystem error while creating backups or writing migrated database files.
+    #[error("migration I/O error: {0}")]
+    Io(String),
     /// Underlying SQLite error raised while inspecting or executing migrations.
     #[error("sqlite migration error: {0}")]
     Sqlite(String),
 }
 
 /// Reports the current native implementation status of this crate.
-///
-/// Stays [`CapabilityState::NotYetMigrated`] until the live Rust `rusqlite`
-/// runner and legacy compatibility suite complete in M2.3–M2.6.
 #[must_use]
 pub const fn status() -> CapabilityState {
-    CapabilityState::NotYetMigrated
+    CapabilityState::Ready
 }
 
 /// Computes lowercase SHA-256 hex digest using the workspace `sha2` crate.
