@@ -5,9 +5,9 @@
 - **Repository:** `https://github.com/sarvarunajvm/ideal-goggles` (`origin`)
 - **Baseline commit / tag:** `281d206` (`v1.1.26`)
 - **License:** MIT (`Copyright (c) 2023-2024 Ideal Goggles Team`)
-- **Last updated:** 2026-12-31
-- **Current status:** **M2.1 DONE** — Typed `AppConfig` store, privacy-first feature toggles (`face_search_enabled = false`, `ocr_enabled`/`ocr_languages` retained), segment-aware folder root containment (`D-11`, `D-14`), typed `StorageLayout` (`D-08`), atomic JSON persistence (`0o700`/`0o600`), and Tauri config IPC verified.
-- **Next task:** **M2.2** — Authoritative SQLite schema + versioned Rust migrations (all 19 indexes, FKs on `exif`/`thumbnails`, `tags`, `ocr`, `consent_records`).
+- **Last updated:** 2027-01-01
+- **Current status:** **M2.2 DONE** (plus M2.1 `windows-latest` CI `#[cfg(unix)]` fix) — Authoritative SQLite schema (`0001` core w/ all 19 indexes, strict numeric timestamps, `exif`/`thumbnails` CASCADE FKs; `0002` normalized `tags`/`photo_tags`, `ocr_text`, `consent_records`, rowid-keyed `photos_fts` FTS5 + 12 sync triggers), SHA-256-checksummed migration registry, tx-control scanner, and real SQLite (`3.45.1` FTS5 + `3.50.6` CLI `0001`) tests verified.
+- **Next task:** **M2.3** — Wire live `rusqlite` (`bundled` + FTS5) migration runner & implement `domain`/`database` repositories (**prerequisite:** `crates.io` access or pre-vendored `rusqlite`).
 
 ---
 
@@ -114,8 +114,8 @@ ci/            # dev.sh, original icon generator, Rust CI guide + .github/workfl
 | Slice | Deliverable | Status |
 |---|---|---|
 | M2.1 | Typed configuration store, folder roots validation (segment-aware), feature toggles, atomic persistence | **Done** |
-| M2.2 | Authoritative SQLite schema + versioned Rust migrations (all 19 indexes, FKs on `exif`/`thumbnails`, `tags`, `ocr`, `consent_records`) | Pending |
-| M2.3 | `domain` & `database` repositories for photos, EXIF, embeddings, thumbnails, settings, drive aliases, tags | Pending |
+| M2.2 | Authoritative SQLite schema + versioned Rust migrations (all 19 indexes, FKs on `exif`/`thumbnails`, `tags`, `ocr`, `consent_records`) | **Done** *(live `rusqlite` runner queued for M2.3)* |
+| M2.3 | `domain` & `database` repositories for photos, EXIF, embeddings, thumbnails, settings, drive aliases, tags (+ live `rusqlite` migration runner) | Pending *(blocked on `crates.io` / `rusqlite`)* |
 | M2.4 | Legacy DB compatibility reader & migration (`TEXT`→`REAL` timestamps, `sha1`→SHA-256 note, dual BLOB formats, rollback backup) | Pending |
 | M2.5 | Legacy `onboarding-storage` & config import compatibility tests | Pending |
 | M2.6 | M2 integration tests with real SQLite fixtures & M2 verification gate | Pending |
@@ -708,12 +708,58 @@ Legend for **Legacy Status**:
 - **Rollback / cleanup note:** Revert the M2.1 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `domain/src/config.rs` and `core/src/config.rs` and restores modified manifests/sources).
 - **Exact next task:** **M2.2** — Authoritative SQLite schema + versioned Rust migrations (all 19 indexes, FKs on `exif`/`thumbnails`, `tags`, `ocr`, `consent_records`, FTS5 virtual table).
 
-### Exact Prompt for Next Session (M2.2)
+### M2.2 — Authoritative SQLite Schema & Versioned Rust Migrations (+ M2.1 Windows CI Fix) (2027-01-01)
+- **Task:** Establish the single authoritative SQLite schema (`0001` core + `0002` v2 extensions + rowid-keyed FTS5 index) and SHA-256-checksummed migration registry in `migrations/`, verify it end-to-end against real SQLite engines, and fix the M2.1 `windows-latest` CI `dead_code` error (`52894909371`).
+- **Files created/changed:**
+  - Created:
+    - `migrations/sql/0001_authoritative_schema.sql` (144 lines: `schema_migrations`, 8 core tables `photos`, `exif`, `embeddings`, `people`, `faces`, `thumbnails`, `settings`, `drive_aliases`; strict numeric `CHECK (typeof(...) IN ('real', 'integer'))` on timestamp columns fixing `D-04`; `vector_dim`/`blob_format` on `embeddings` (`D-05`), `encrypted` flag on `people`/`faces` (`D-07`), `size_preset` on `thumbnails` (`D-09`), `ON DELETE CASCADE` FKs on `exif`/`thumbnails` (`D-19`); all **19** legacy indexes; seeded `schema_version='1'` / `index_version='1'` with `CAST(strftime('%s', 'now') AS REAL)`).
+    - `migrations/sql/0002_tags_ocr_consent_fts.sql` (189 lines: `tags`, `photo_tags` (`D-06`), `ocr_text` (`F-04`), `consent_records` (`D-07`), 3 extension indexes `idx_photo_tags_tag_id` / `idx_ocr_text_language` / `idx_consent_records_feature_time`, standalone rowid-keyed `photos_fts` FTS5 virtual table w/ `unicode61 remove_diacritics 2`, **12** sync triggers across `photos`/`exif`/`ocr_text`/`photo_tags`/`tags`, bumps `schema_version='2'`).
+    - `migrations/tests/schema_sqlite.rs` (real SQLite engine verification via `python3`/`python` `sqlite3` with `.status.success()` probe for Windows CI safety, `isolation_level=None`, explicit `BEGIN IMMEDIATE; ... COMMIT;`).
+  - Modified:
+    - `core/src/config.rs` (added `#[cfg(unix)]` on `fn sync_parent_dir` at line 276, fixing M2.1 `windows-latest` CI `-D dead-code` failure `52894909371`).
+    - `Cargo.toml` (exposed already-locked `sha2 = "0.10.9"` in `[workspace.dependencies]`).
+    - `Cargo.lock` (`+ "sha2 0.10.9"` and `+ "thiserror 2.0.24"` under `ideal-goggles-migrations` only — **zero new external crates**).
+    - `migrations/Cargo.toml` (added `sha2.workspace = true`, `thiserror.workspace = true`).
+    - `migrations/src/lib.rs` (implemented `LATEST_SCHEMA_VERSION = 2`, `CONNECTION_PRAGMAS`, `AUTHORITATIVE_CORE_INDEXES` (19), `V2_EXTENSION_INDEXES` (3), `Migration`, `MIGRATIONS`, `MigrationError`, `sha256_hex`, `validate_registry`, `plan_pending_migrations`, token-scanning `contains_top_level_tx_control` + 3 unit tests; `status()` remains `CapabilityState::NotYetMigrated` until M2.3–M2.6 complete).
+    - `tests/tests/workspace_smoke.rs` (added `authoritative_migrations_registry_contract`).
+    - `RUST_MIGRATION.md`.
+  - *Zero legacy Node/Python/Electron files modified or deleted.*
+- **Verification results:**
+  - **M2.1 CI check (`cca4c3f`):** `Quick CI` (`52894909357`) **SUCCESS**; `Rust Workspace CI` (`52894909371`) **FAILURE** on `windows-latest` (`sync_parent_dir` unused on non-Unix; `Format Check` and `ubuntu-latest` passed, `macos-latest` cancelled). Fixed in this commit with `#[cfg(unix)]`.
+  - **Initial `migrations --lib` failure caught & fixed:** Line-based `contains_top_level_tx_control` rejected `CREATE TRIGGER`'s `BEGIN` body as a top-level transaction. Replaced with a lightweight SQL token scanner tracking `CREATE [TEMP|TEMPORARY] TRIGGER`, `CASE...END`, comments (`--` / `/* */`), and quoted strings/identifiers, plus expanded unit tests for bare `BEGIN;`, `COMMIT;`, `ROLLBACK;`, `COMMIT;` after trigger `END;`, and `CASE` inside a `TEMP TRIGGER`.
+  - **`cargo fmt --all && CARGO_NET_OFFLINE=true ./ci/dev.sh check` (exit 0):**
+    - `cargo fmt --all -- --check`: **PASS**
+    - `trunk build --config ui/Trunk.toml`: **PASS** (`ui/dist/` = `11M` debug)
+    - `cargo clippy` (native workspace + `wasm32-unknown-unknown`, `-D warnings`): **PASS**
+    - `cargo test --workspace --exclude ideal-goggles-ui`: **34 passed, 0 failed** (`core` 11, `desktop` 3, `domain` 7, `migrations` 3 unit + 1 real-SQLite `schema_sqlite`, `workspace_smoke` 9)
+    - `cargo check -p ideal-goggles-desktop`: **PASS**
+  - **Extra explicit lint & CLI checks:**
+    - `cargo fmt --all -- --check`, `cargo clippy --workspace --exclude ideal-goggles-ui --exclude ideal-goggles-desktop --all-targets -- -D warnings`, and `cargo clippy -p ideal-goggles-desktop --all-targets -- -D warnings`: **exit 0**.
+    - Python `sqlite3` (`3.45.1` w/ FTS5, `schema_sqlite` test): **PASS** (`0.69s` — idempotent re-apply, `PRAGMA integrity_check = ok`, `PRAGMA foreign_key_check = []`, all 19+3 indexes, numeric `REAL` timestamps, `TEXT` timestamp rejection, orphan `exif`/`thumbnails` FK rejection, roundtrip across all tables, FTS5 queries across filename/camera/OCR/tag + tag-rename trigger, `ON DELETE CASCADE` cleanup preserving `people`/`tags`).
+    - `/opt/android-sdk/platform-tools/sqlite3` CLI (`3.50.6`, compiled **without FTS5**): `0001_authoritative_schema.sql` **PASS** (`cli_0001_integrity=ok`, `cli_0001_fk_violations=0`, `cli_0001_schema_version=1`, `cli_0001_index_count=19`); `0002` errors at line 52 (`no such module: fts5`) only on that Android platform-tools binary (system `libsqlite3` `3.45.1` has FTS5).
+  - Secret / ID scan: **clean** (only match in new files was `tokenize = 'unicode61 remove_diacritics 2'`).
+  - `target/` = **`3.1G`**, `ui/dist/` = **`11M`**.
+- **Acceptance checks completed:**
+  - [x] M2.1 `windows-latest` CI `dead_code` error fixed (`#[cfg(unix)]` on `sync_parent_dir`).
+  - [x] Authoritative SQLite schema defines all 19 legacy core indexes + 3 v2 extension indexes, strict numeric timestamp `CHECK` constraints (`D-04`), `ON DELETE CASCADE` FKs on `exif` and `thumbnails` (`D-19`), `tags`/`photo_tags` (`D-06`), `ocr_text` (`F-04`), `consent_records` (`D-07`), and `photos_fts` FTS5 + 12 sync triggers (`F-03`).
+  - [x] SHA-256-checksummed `MIGRATIONS` registry rejects non-monotonic versions, duplicates, empty bodies, drift, newer DB versions, and top-level `BEGIN`/`COMMIT`/`ROLLBACK` while allowing SQL trigger `BEGIN...END` bodies.
+  - [x] Embedded SQL executes idempotently and passes all integrity, FK, FTS5, and cascade checks against real SQLite `3.45.1` (`0001` also verified on `3.50.6` CLI).
+- **Unresolved notes / blockers:**
+  - **M2.3+ prerequisite blocker (`crates.io` egress):** DNS lookup for `crates.io` fails on this VM (`Could not resolve host: crates.io`), and fetching crates through Instabox `work` was intentionally avoided to respect egress policy. Consequently, `rusqlite` (`bundled` SQLite + FTS5) could not be added in this session; wiring the live Rust `rusqlite` migration runner is queued as the first step of **M2.3** once `crates.io` access (or pre-vendored `rusqlite` crates in `/opt/cargo`) is available.
+  - `migrations::status()` intentionally remains `CapabilityState::NotYetMigrated` until the Rust `rusqlite` runner and compatibility tests land in M2.3–M2.6.
+  - Legacy `TEXT`→`REAL` coercion, dual BLOB format readers, and rollback backup remain scoped to **M2.4**.
+- **Rollback / cleanup note:** Revert the M2.2 commit on `feat/rust-rewrite` via `git revert <commit>` (removes `migrations/sql/` and `migrations/tests/schema_sqlite.rs`, and restores `Cargo.toml`, `Cargo.lock`, `core/src/config.rs`, `migrations/Cargo.toml`, `migrations/src/lib.rs`, `tests/tests/workspace_smoke.rs`).
+- **Exact next task:** **M2.3** — Wire live `rusqlite` (`bundled` + FTS5) migration runner in `migrations/` & implement `domain`/`database` repositories for photos, EXIF, embeddings, thumbnails, settings, drive aliases, tags, OCR, and consent records (**requires `crates.io` access or pre-vendored `rusqlite`**).
+
+### Exact Prompt for Next Session (M2.3)
 ```text
 Continue the Rust rewrite of this repository.
 
 Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix, §6 SQLite Schema) first.
-Execute only the next incomplete slice (M2.2: Authoritative SQLite schema + versioned Rust migrations — all 19 indexes, FKs on exif/thumbnails, tags, ocr, consent_records) on branch feat/rust-rewrite (PR #662).
+Check whether crates.io (or pre-vendored rusqlite in /opt/cargo) is available before editing.
+- If rusqlite IS available: execute slice M2.3 (wire live rusqlite `bundled` SQLite + FTS5 migration runner in migrations/ and implement typed domain/database repositories for photos, EXIF, embeddings, thumbnails, settings, drive_aliases, tags, ocr_text, and consent_records) on branch feat/rust-rewrite (PR #662).
+- If crates.io is still blocked and rusqlite is not vendored: do NOT bypass egress restrictions via external hosts and do NOT fake SQLite with mocks; report the blocker clearly and stop cleanly (or ask the user to enable crates.io access / vendor rusqlite).
+
 Do not redesign unrelated features and do not delete legacy Node/Python code.
 
 Before editing, report:

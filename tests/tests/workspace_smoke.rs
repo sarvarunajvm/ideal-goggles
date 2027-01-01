@@ -154,3 +154,17 @@ fn config_store_contract_enforces_segment_safety_and_full_reset() {
 
     let _ = std::fs::remove_dir_all(&temp);
 }
+
+#[test]
+fn authoritative_migrations_registry_contract() {
+    ideal_goggles_migrations::validate_registry(ideal_goggles_migrations::MIGRATIONS)
+        .expect("migration registry must validate");
+    assert_eq!(ideal_goggles_migrations::LATEST_SCHEMA_VERSION, 2);
+    assert_eq!(
+        ideal_goggles_migrations::AUTHORITATIVE_CORE_INDEXES.len(),
+        19
+    );
+    let pending =
+        ideal_goggles_migrations::plan_pending_migrations(&[]).expect("plan from empty DB");
+    assert_eq!(pending.len(), 2);
+}

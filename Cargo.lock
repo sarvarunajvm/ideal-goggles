@@ -1737,6 +1737,8 @@ name = "ideal-goggles-migrations"
 version = "1.1.26"
 dependencies = [
  "ideal-goggles-domain",
+ "sha2 0.10.9",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
