@@ -14,14 +14,14 @@
 ## 1. Session Protocol
 
 At the start of every migration session:
-1. Read this file (`RUST_MIGRATION.md`), §3.1 (`work` constraints), §4 (Milestone / Slice Roadmap), and §5 (Feature / Migration Matrix).
-2. Identify the first incomplete slice in §4.
-3. Execute **only** that slice's deliverable. Do not redesign unrelated features.
-4. Report before editing: current slice, expected files, acceptance checks, and migration/compatibility risks.
+1. Read this file (`RUST_MIGRATION.md`), §3.1 (`work` constraints), §4 (Milestone / Slice Roadmap), **§4.1 (Built-In Improvements Plan)**, and §5 (Feature / Migration Matrix).
+2. Identify the first incomplete slice in §4 and collect every `IMP-*` item targeting that slice in §4.1.
+3. Execute **only** that slice's deliverable (including its assigned `IMP-*` improvements). Do not redesign unrelated features.
+4. Report before editing: current slice, assigned `IMP-*` improvements, expected files, acceptance checks, and migration/compatibility risks.
 
 Before stopping every session:
 1. Run the smallest relevant tests plus `cargo fmt --all -- --check` and `cargo clippy` (and `trunk build` when UI changes).
-2. Update this file (`RUST_MIGRATION.md`): mark completed work, record changed files, exact test results, failures/blockers, and rollback/cleanup notes.
+2. Update this file (`RUST_MIGRATION.md`): mark completed slice and `IMP-*` items, record any newly spotted performance/UX/reliability improvements in §4.1, and log changed files, exact test results, failures/blockers, and rollback/cleanup notes.
 3. Do **not** delete legacy Node/Python code until the Rust replacement passes its tests (Milestone M6 cleanup).
 4. Stop immediately after the slice deliverable and provide the exact prompt for the next session.
 
@@ -121,55 +121,86 @@ ci/            # dev.sh, original icon generator, Rust CI guide + .github/workfl
 | M2.6 | M2 integration tests with real SQLite fixtures & M2 verification gate | **Done** |
 
 ### Milestone M3 — Ingestion, Media & Offline OCR (9 slices)
-| Slice | Deliverable | Status |
-|---|---|---|
-| M3.1 | Bounded incremental file crawler (canonical path + size + mtime + SHA-256 diffing, corrupted-file isolation) | **Done** |
-| M3.2 | Filesystem watcher with debounce & cancellation + background indexing state machine | Pending |
-| M3.3 | Drive alias detection & offline/disconnected drive handling | Pending |
-| M3.4 | Cross-platform image decoder abstraction (JPEG/PNG/TIFF/WebP + HEIC/HEIF strategy decision & tests) | Pending |
-| M3.5 | Bounded thumbnail generation pipeline (orientation-first, size-keyed shard cache, cache integrity validator) | Pending |
-| M3.6 | Perceptual hashing (`phash`) & duplicate candidate calculation | Pending |
-| M3.7 | EXIF metadata extraction keyed explicitly by `photo_id` (fixing legacy `D-03`) | Pending |
-| M3.8 | Offline OCR engine decision & crate integration (zero runtime network downloads) | Pending |
-| M3.9 | OCR indexing pipeline into SQLite FTS5 + M3 real-image benchmarks | Pending |
+| Slice | Deliverable | Built-In Improvements | Status |
+|---|---|---|---|
+| M3.1 | Bounded incremental file crawler (canonical path + size + mtime + SHA-256 diffing, corrupted-file isolation) | `IMP-08` *(partial)* | **Done** |
+| M3.2 | Filesystem watcher with debounce & cancellation + background indexing state machine | `IMP-01`, `IMP-09`, `IMP-18` | Pending |
+| M3.3 | Drive alias detection & offline/disconnected drive handling | `IMP-08`, `IMP-10` | Pending |
+| M3.4 | Cross-platform image decoder abstraction (JPEG/PNG/TIFF/WebP + HEIC/HEIF strategy decision & tests) | `IMP-03`, `IMP-21` | Pending |
+| M3.5 | Bounded thumbnail generation pipeline (orientation-first, size-keyed shard cache, cache integrity validator) | `IMP-03`, `IMP-04`, `IMP-19`, `IMP-21` | Pending |
+| M3.6 | Perceptual hashing (`phash`) & duplicate candidate calculation | `IMP-03` | Pending |
+| M3.7 | EXIF metadata extraction keyed explicitly by `photo_id` (fixing legacy `D-03`) | `IMP-03` | Pending |
+| M3.8 | Offline OCR engine decision & crate integration (zero runtime network downloads) | `IMP-19` | Pending |
+| M3.9 | OCR indexing pipeline into SQLite FTS5 + M3 real-image benchmarks | `IMP-08` | Pending |
 
 ### Milestone M4 — Search & Local AI (10 slices)
-| Slice | Deliverable | Status |
-|---|---|---|
-| M4.1 | SQLite FTS5 text search (filenames, folders, EXIF, OCR) + exact `total_matches` & match indicators | Pending |
-| M4.2 | Date, folder, and EXIF metadata filter engine + pagination | Pending |
-| M4.3 | Text search benchmarks (10K / 100K / 1M synthetic rows, target `≤ 2 s`) | Pending |
-| M4.4 | Offline CLIP / embedding engine integration (`ort`/ONNX or `candle`, explicit local model pack) | Pending |
-| M4.5 | Native Rust vector index (replacing broken FAISS; safe serialization, no pickle, atomic rebuild) | Pending |
-| M4.6 | Natural-language semantic search command + combined date/folder/metadata filtering | Pending |
-| M4.7 | Reverse image search (upload/drop, crop region support, confidence scores, `≤ 5 s` benchmark) | Pending |
-| M4.8 | Opt-in biometric consent records + AEAD-encrypted face vector storage + OS keyring integration | Pending |
-| M4.9 | Offline face detection, enrollment, rename-without-reselect, and clustering/grouping (zero test mocks in prod) | Pending |
-| M4.10 | Face search command enforcing consent & feature-toggle invariants across every mutation/query | Pending |
+| Slice | Deliverable | Built-In Improvements | Status |
+|---|---|---|---|
+| M4.1 | SQLite FTS5 text search (filenames, folders, EXIF, OCR) + exact `total_matches` & match indicators | `IMP-02`, `IMP-11` | Pending |
+| M4.2 | Date, folder, and EXIF metadata filter engine + pagination | `IMP-11` | Pending |
+| M4.3 | Text search benchmarks (10K / 100K / 1M synthetic rows, target `≤ 2 s`) | `IMP-02` | Pending |
+| M4.4 | Offline CLIP / embedding engine integration (`ort`/ONNX or `candle`, explicit local model pack) | `IMP-19` | Pending |
+| M4.5 | Native Rust vector index (replacing broken FAISS; safe serialization, no pickle, atomic rebuild) | `IMP-06` | Pending |
+| M4.6 | Natural-language semantic search command + combined date/folder/metadata filtering | `IMP-06` | Pending |
+| M4.7 | Reverse image search (upload/drop, crop region support, confidence scores, `≤ 5 s` benchmark) | `IMP-06`, `IMP-12` | Pending |
+| M4.8 | Opt-in biometric consent records + AEAD-encrypted face vector storage + OS keyring integration | `IMP-20` | Pending |
+| M4.9 | Offline face detection, enrollment, rename-without-reselect, and clustering/grouping (zero test mocks in prod) | `IMP-20` | Pending |
+| M4.10 | Face search command enforcing consent & feature-toggle invariants across every mutation/query | `IMP-20` | Pending |
 
 ### Milestone M5 — Desktop UI Parity (10 slices)
-| Slice | Deliverable | Status |
-|---|---|---|
-| M5.1 | First-run onboarding wizard (folder picker, real indexing progress, honest stats, Escape/focus trap) | Pending |
-| M5.2 | Virtualized photo grid (`≥ 10,000` loaded items, 60 fps target, lazy thumbnail protocol) | Pending |
-| M5.3 | Search page (text/semantic/image/face `?face=` modes, filters, match indicators, crop dialog) | Pending |
-| M5.4 | Preview drawer & batch selection store | Pending |
-| M5.5 | Batch export (format-safe JPEG/PNG/WebP/original + resize), tagging, and cancellable job runner | Pending |
-| M5.6 | Full-screen lightbox (keyboard nav, EXIF/OCR/tag overlay, clipboard feedback, viewer action) | Pending |
-| M5.7 | Recoverable deletion via OS trash (`trash` crate) with transactional DB cleanup & recovery tests | Pending |
-| M5.8 | People management page (consent flow, enroll/rename/delete, grouping, find-photos integration) | Pending |
-| M5.9 | Statistics & system status views (live indexing phase, DB stats, accurate counts) | Pending |
-| M5.10 | Settings, log viewer (paginated), dependency/model status, explicit dev mode (no fake passcode), reveal/open, updater UI | Pending |
+| Slice | Deliverable | Built-In Improvements | Status |
+|---|---|---|---|
+| M5.1 | First-run onboarding wizard (folder picker, real indexing progress, honest stats, Escape/focus trap) | `IMP-09` | Pending |
+| M5.2 | Virtualized photo grid (`≥ 10,000` loaded items, 60 fps target, lazy thumbnail protocol) | `IMP-04`, `IMP-05` | Pending |
+| M5.3 | Search page (text/semantic/image/face `?face=` modes, filters, match indicators, crop dialog) | `IMP-11`, `IMP-12` | Pending |
+| M5.4 | Preview drawer & batch selection store | `IMP-14` | Pending |
+| M5.5 | Batch export (format-safe JPEG/PNG/WebP/original + resize), tagging, and cancellable job runner | `IMP-14`, `IMP-19` | Pending |
+| M5.6 | Full-screen lightbox (keyboard nav, EXIF/OCR/tag overlay, clipboard feedback, viewer action) | `IMP-15` | Pending |
+| M5.7 | Recoverable deletion via OS trash (`trash` crate) with transactional DB cleanup & recovery tests | `IMP-14`, `IMP-19` | Pending |
+| M5.8 | People management page (consent flow, enroll/rename/delete, grouping, find-photos integration) | `IMP-16` | Pending |
+| M5.9 | Statistics & system status views (live indexing phase, DB stats, accurate counts) | `IMP-09`, `IMP-13` | Pending |
+| M5.10 | Settings, log viewer (paginated), dependency/model status, explicit dev mode (no fake passcode), reveal/open, updater UI | `IMP-10`, `IMP-13`, `IMP-17`, `IMP-18` | Pending |
 
 ### Milestone M6 — Parity, Packaging & Hardening (6 slices)
-| Slice | Deliverable | Status |
-|---|---|---|
-| M6.1 | Real end-to-end tests (zero assertionless stubs) covering critical user journeys & keyboard navigation | Pending |
-| M6.2 | Feature-by-feature migration matrix audit against legacy behavior & zero-network/telemetry verification | Pending |
-| M6.3 | Representative library + 1M-photo synthetic stress test (documenting VM disk/RAM ceiling honestly) | Pending |
-| M6.4 | Cross-platform installers & CI release pipeline (macOS `.dmg`, Windows `.exe`/MSI, Linux `.AppImage`/`.deb`, consistent owner `sarvarunajvm/ideal-goggles`, signing hooks, opt-in updater) | Pending |
-| M6.5 | Real legacy DB/config upgrade & rollback verification test suite | Pending |
-| M6.6 | Remove obsolete Node/Python/Electron stacks, update README/setup/architecture/release docs, final release gate | Pending |
+| Slice | Deliverable | Built-In Improvements | Status |
+|---|---|---|---|
+| M6.1 | Real end-to-end tests (zero assertionless stubs) covering critical user journeys & keyboard navigation | `IMP-22` | Pending |
+| M6.2 | Feature-by-feature migration matrix audit against legacy behavior & zero-network/telemetry verification | `IMP-19`, `IMP-22` | Pending |
+| M6.3 | Representative library + 1M-photo synthetic stress test (documenting VM disk/RAM ceiling honestly) | `IMP-22` | Pending |
+| M6.4 | Cross-platform installers & CI release pipeline (macOS `.dmg`, Windows `.exe`/MSI, Linux `.AppImage`/`.deb`, consistent owner `sarvarunajvm/ideal-goggles`, signing hooks, opt-in updater) | `IMP-07`, `IMP-18` | Pending |
+| M6.5 | Real legacy DB/config upgrade & rollback verification test suite | `IMP-22` | Pending |
+| M6.6 | Remove obsolete Node/Python/Electron stacks, update README/setup/architecture/release docs, final release gate | — | Pending |
+
+---
+
+### 4.1 Built-In Improvements Plan (Performance · UX · Reliability · Privacy · Packaging)
+
+> Standing policy: build and verify each assigned `IMP-*` directly inside its target slice — never defer polish, safety, or real measurements to the end. Add newly discovered opportunities here during any slice session.
+
+| ID | Category | Improvement | Target Slice(s) | Verification / Acceptance Signal | Status |
+|---|---|---|---|---|---|
+| `IMP-01` | Perf | **Coalesced watch events & idle-friendly indexing:** deduplicate rapid create/modify/rename bursts per canonical path with trailing debounce + max-batch cap; pause/resume + graceful shutdown drain | M3.2 | Burst of rapid writes triggers one batched pass; clean stop leaves zero dangling threads/partial DB state | Pending |
+| `IMP-02` | Perf | **SQLite read tuning & writer isolation:** benchmark bounded `PRAGMA mmap_size` (64–256 MiB opt-in), `cache_size`, prepared-statement reuse, and read-only reader connections unblocked by indexing writes (`Tantivy` fallback only if FTS5 misses `≤ 2 s`) | M4.1, M4.3 | Measured p50/p95 query latency across 10K / 100K / 1M rows | Pending |
+| `IMP-03` | Perf | **Single-decode media fan-out:** decode each new/modified image once (EXIF-transposed) to feed thumbnail generation, `phash`, and dimensions/metadata instead of re-decoding 3× | M3.4–M3.7 | Pipeline test confirms 1 decode pass per photo across thumb + hash | Pending |
+| `IMP-04` | Perf | **Custom thumbnail protocol & scroll cancellation:** serve size-keyed sharded WebP thumbs via Tauri protocol (`ig-thumb://`), `decoding="async"`, immutable versioned cache keys, and abort off-screen requests during fast scroll | M3.5, M5.2 | No full-res decoding on grid scroll; stale scroll requests cancelled | Pending |
+| `IMP-05` | Perf / UX | **Windowed virtual grid & scroll restoration:** fixed-row geometry with `ResizeObserver` column count, `< 200` live DOM tiles for 10K–1M photos, `60 fps` target, and scroll-position restore on route/lightbox return | M5.2 | Stress test with `≥ 10,000` items verifies DOM cap + frame timing | Pending |
+| `IMP-06` | Perf | **Quantized / mmap-friendly vector index:** evaluate `f16` or `int8` quantization to cut 1M × 512-dim RAM from ~2 GiB `f32` to ~512 MiB–1 GiB with atomic rebuild and combined SQL metadata filtering | M4.5–M4.7 | Measured RAM, recall check vs `f32`, and `≤ 5 s` search target | Pending |
+| `IMP-07` | Perf / Pkg | **Dedicated `[profile.wasm-release]` & favicon fix:** add `inherits = "release", strip = false` to eliminate the M1.7 `wasm-bindgen` `target_features` strip warning; add `ui/favicon.ico` (fixes harmless preview 404); track installer size | M6.4 | Zero `wasm-bindgen` strip warnings on release WASM build; 200 on favicon | Pending |
+| `IMP-08` | Perf / Obs | **Real throughput metrics:** record `fast_path_skipped` vs `rehashed`, `files/s`, `MiB/s`, and peak RSS in crawl/indexing stats instead of hardcoded estimates | M3.1 *(partial)*, M3.3, M3.9 | M3.1 records `unchanged_files` & `duration_ms`; M3.9 adds throughput/RSS benchmark | In progress |
+| `IMP-09` | UX | **Honest progress, rolling ETA & pause/resume/cancel:** replace legacy hardcoded `/ 30` ETA (`F-11`) with phase breakdown (`Discovering → Hashing → Thumbnails → EXIF → OCR`), rolling throughput ETA, and resumable state | M3.2, M5.1, M5.9 | Live phase transitions + accurate ETA calculation + cancel/resume tests | Pending |
+| `IMP-10` | UX | **Offline-drive clarity & one-click relink:** badge disconnected volumes with last-seen date and photo count (never silently dropping photos) and offer a relink folder/mount action | M3.3, M5.10 | Disconnected drive stays visible; relinking updates mount cleanly | Pending |
+| `IMP-11` | UX / A11y | **Instant search UX:** `/` or `Ctrl/Cmd+K` search focus, debounced query, removable filter chips (date, folder, camera/lens/ISO, has-OCR, duplicate, face), highlighted match source + exact global `total_matches`, and helpful zero-result actions | M4.1–M4.2, M5.3 | Keyboard focus + exact `total_matches` + filter-chip clear tests | Pending |
+| `IMP-12` | UX | **Reverse image search drop & crop UX:** drag/drop + clipboard paste zone, interactive crop box, preview thumbnail, normalized confidence breakdown, and explicit upload-size limit error | M4.7, M5.3 | Crop region changes search query embedding; oversized input rejected clearly | Pending |
+| `IMP-13` | UX | **Responsive layout polish (`1020×600` fix):** resolve the M1.7 `metrics` grid `4+1` wrap and verify zero horizontal overflow on compact laptop viewports | M5.9, M5.10 | Visual screenshot verification at `1020×600` and wide desktop | Pending |
+| `IMP-14` | UX / Rel | **Recoverable actions & clear feedback:** trash confirmation with item count & total size, user-friendly toast errors (no raw stack traces), live batch-tag preview, and real cancellation | M5.4–M5.7 | Cancel halts active batch work; trash recovery verified on test files | Pending |
+| `IMP-15` | UX / A11y | **Zero-friction lightbox:** preload `prev`/`next` images, zoom/pan/fit toggle, `?` shortcut overlay, copy-path / copy-EXIF feedback, reveal/open actions, and `Escape` restoring focus to the exact grid tile | M5.6 | Full keyboard navigation + focus-return E2E assertion | Pending |
+| `IMP-16` | UX / Priv | **Clear People consent & rename ergonomics:** plain-language opt-in dialog (no pre-checked boxes), inline rename without re-selecting photos (`F-14`), merge/split grouping, and quarantine banner for legacy plaintext vectors | M5.8 | Rename works with 0 selected photos; consent gate blocks unconsented ops | Pending |
+| `IMP-17` | UX / Sec | **Power-user Settings, Logs & Offline Model Packs:** paginated/filterable log viewer (copy sanitized bundle, open log folder, zero env/secret leaks), SHA-256 local model-pack verifier, and explicit `DEV MODE` without fake passcode `'1996'` (`D-18`) | M5.10 | Log pagination + model checksum check + no secret leakage | Pending |
+| `IMP-18` | Rel | **Single-instance guard, quarantine recovery & DB maintenance:** `tauri-plugin-single-instance` against DB contention, corrupted-file quarantine viewer with "Retry failed", and manual `VACUUM` / `integrity_check` / backup-export actions | M3.2, M5.10, M6.4 | Second launch blocked cleanly; retry re-processes recovered file | Pending |
+| `IMP-19` | Sec / Priv | **Strict path safety & zero-network runtime enforcement:** segment-aware root containment + symlink-escape checks on thumbnail serving, exports, and trash ops; zero outbound HTTP in default offline mode (updater strictly opt-in) | M3.5, M4.4, M5.7, M6.2 | Traversal/symlink escape tests pass; network audit confirms offline default | Pending |
+| `IMP-20` | Sec / Priv | **Memory-safe encrypted biometric lifecycle:** AEAD envelope (`aes-gcm`/`chacha20poly1305`) + `zeroize` key buffers + OS keyring + centralized consent-revocation enforcement across every face query/mutation | M4.8–M4.10 | Ciphertext-at-rest check + revocation blocks all face operations | Pending |
+| `IMP-21` | Rel / Sec | **Decoder allocation limits & crash isolation:** cap max image dimensions / pixel allocations (prevent decompression-bomb OOMs) and isolate malformed PNG/TIFF/WebP/HEIC inputs into quarantine | M3.4, M3.5 | Oversized/corrupt fixture fails gracefully with zero worker panic | Pending |
+| `IMP-22` | QA | **Automated CI perf, a11y & migration regression guards:** non-flaky keyboard/focus-trap E2E tests, contrast/reduced-motion verification, search latency regression checks, and legacy upgrade/rollback suite | M6.1–M6.5 | All guards run in CI without `|| true` masking | Pending |
 
 ---
 
@@ -877,26 +908,27 @@ Legend for **Legacy Status**:
   - Live filesystem watching, debouncing, and the background indexing state machine are scheduled for **M3.2**.
   - Drive alias detection & portable `$alias$/relative_path` resolution are scheduled for **M3.3**.
   - `indexing::status()` intentionally remains `CapabilityState::NotYetMigrated` until M3.2–M3.3 complete.
+  - **M3.1 CI (`cd3d2d8`):** `Rust Workspace CI` (`53242714772`) and `Quick CI` (`53242714805`) **SUCCESS**.
 - **Rollback / cleanup note:** Revert the M3.1 commit on `feat/rust-rewrite` via `git revert <commit>`.
-- **Exact next task:** **M3.2** — Filesystem watcher with debounce & cancellation + background indexing state machine in `indexing/`.
+- **Exact next task:** **M3.2** — Filesystem watcher with debounce & cancellation + background indexing state machine in `indexing/` (built-in improvements: `IMP-01`, `IMP-09`, `IMP-18` from §4.1).
 
 ### Exact Prompt for Next Session (M3.2)
 ```text
 Continue the Rust rewrite of this repository.
 
-Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix, §6 SQLite Schema) first.
-Execute only the next incomplete slice (M3.2: Filesystem watcher with debounce & cancellation + background indexing state machine in indexing/) on branch feat/rust-rewrite (PR #662).
+Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §4.1 Built-In Improvements Plan, §5 Feature Matrix, §6 SQLite Schema) first.
+Execute only the next incomplete slice (M3.2: Filesystem watcher with debounce & cancellation + background indexing state machine in indexing/, including assigned §4.1 improvements IMP-01, IMP-09, and the quarantine/retry state hooks for IMP-18) on branch feat/rust-rewrite (PR #662).
 Do not redesign unrelated features and do not delete legacy Node/Python code.
 
 Before editing, report:
-- The current slice
+- The current slice and assigned IMP-* improvements
 - Files you expect to change
 - Acceptance checks
 - Any migration or compatibility risk
 
 After editing:
 - Run the smallest relevant tests plus ./ci/dev.sh check (fmt, trunk build, clippy native+wasm, cargo test, desktop-check)
-- Update RUST_MIGRATION.md, mark completed work, record failures/blockers
+- Update RUST_MIGRATION.md, mark completed slice and IMP-* items, add any newly spotted improvements to §4.1, record failures/blockers
 - Verify no secrets/IDs or build artifacts are staged, commit and push cleanly to origin feat/rust-rewrite, and update Draft PR #662 checklist
 - Stop immediately after the slice deliverable
 - Give the exact prompt for the next session
