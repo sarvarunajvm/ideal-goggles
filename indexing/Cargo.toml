@@ -1,0 +1,20 @@
+[package]
+name = "ideal-goggles-indexing"
+description = "Incremental filesystem crawler, watcher, and drive-alias management"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ideal-goggles-database.workspace = true
+ideal-goggles-domain.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+walkdir.workspace = true
+
+[lints]
+workspace = true

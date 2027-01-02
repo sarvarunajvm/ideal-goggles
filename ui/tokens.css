@@ -1,0 +1,252 @@
+/*
+ * Ideal Goggles — Original Technical-Display Design Tokens (Slice M1.3)
+ *
+ * Palette: warm off-white light surfaces, near-black dark surfaces, sparse
+ * dot-grid backdrop, monospaced technical typography, hairline borders, and
+ * WCAG-verified red signal accents. Zero third-party logos, fonts, or assets.
+ */
+
+:root {
+  /* Base declaration MUST remain `light dark` so OS preference works without JS. */
+  color-scheme: light dark;
+
+  /* --- Raw Light Palette --- */
+  --ig-surface-light: #f4f2ed;
+  --ig-surface-recessed-light: #eae6dc;
+  --ig-panel-light: #fbfaf7;
+  --ig-overlay-light: #ffffff;
+  --ig-ink-light: #141416;
+  --ig-muted-light: #524f49;
+  --ig-border-light: #cfcac0;
+  --ig-border-strong-light: #7d776c;
+  --ig-dot-light: rgba(20, 20, 22, 0.14);
+  --ig-signal-light: #b41824;
+  --ig-signal-ink-light: #ffffff;
+  --ig-ready-light: #14532d;
+  --ig-warn-light: #854d0e;
+  --ig-selected-bg-light: #eae6dc;
+  --ig-hover-bg-light: #eeebe3;
+  --ig-scroll-track-light: #eae6dc;
+  --ig-scroll-thumb-light: #7d776c;
+
+  /* --- Raw Dark Palette --- */
+  --ig-surface-dark: #0e0e10;
+  --ig-surface-recessed-dark: #09090b;
+  --ig-panel-dark: #151518;
+  --ig-overlay-dark: #1c1c21;
+  --ig-ink-dark: #f4f2ed;
+  --ig-muted-dark: #aba8a0;
+  --ig-border-dark: #2c2c32;
+  --ig-border-strong-dark: #6e6e78;
+  --ig-dot-dark: rgba(244, 242, 237, 0.11);
+  --ig-signal-dark: #f0525c;
+  --ig-signal-ink-dark: #0e0e10;
+  --ig-ready-dark: #4ade80;
+  --ig-warn-dark: #facc15;
+  --ig-selected-bg-dark: #202026;
+  --ig-hover-bg-dark: #1b1b20;
+  --ig-scroll-track-dark: #0e0e10;
+  --ig-scroll-thumb-dark: #6e6e78;
+
+  /* --- Semantic Color Tokens (Fallback: Light) --- */
+  --ig-surface: var(--ig-surface-light);
+  --ig-surface-recessed: var(--ig-surface-recessed-light);
+  --ig-panel: var(--ig-panel-light);
+  --ig-overlay: var(--ig-overlay-light);
+  --ig-ink: var(--ig-ink-light);
+  --ig-muted: var(--ig-muted-light);
+  --ig-border: var(--ig-border-light);
+  --ig-border-strong: var(--ig-border-strong-light);
+  --ig-dot: var(--ig-dot-light);
+  --ig-signal: var(--ig-signal-light);
+  --ig-signal-ink: var(--ig-signal-ink-light);
+  --ig-ready: var(--ig-ready-light);
+  --ig-warn: var(--ig-warn-light);
+  --ig-selected-bg: var(--ig-selected-bg-light);
+  --ig-hover-bg: var(--ig-hover-bg-light);
+  --ig-scroll-track: var(--ig-scroll-track-light);
+  --ig-scroll-thumb: var(--ig-scroll-thumb-light);
+
+  /* --- Typography (Strictly local / system monospace; zero CDN fonts) --- */
+  --ig-font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo,
+    Consolas, "Liberation Mono", monospace;
+  --ig-font-display: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo,
+    Consolas, "Liberation Mono", monospace;
+
+  --ig-text-2xs: 0.6875rem; /* 11px */
+  --ig-text-xs: 0.75rem; /* 12px */
+  --ig-text-sm: 0.8125rem; /* 13px */
+  --ig-text-base: 0.875rem; /* 14px */
+  --ig-text-md: 1rem; /* 16px */
+  --ig-text-lg: 1.25rem; /* 20px */
+  --ig-text-xl: 1.5rem; /* 24px */
+
+  --ig-leading-tight: 1.25;
+  --ig-leading-base: 1.5;
+  --ig-track-wide: 0.08em;
+  --ig-track-label: 0.06em;
+
+  /* --- Spacing Scale (4px grid) --- */
+  --ig-space-0: 0;
+  --ig-space-1: 0.25rem;
+  --ig-space-2: 0.5rem;
+  --ig-space-3: 0.75rem;
+  --ig-space-4: 1rem;
+  --ig-space-5: 1.25rem;
+  --ig-space-6: 1.5rem;
+  --ig-space-8: 2rem;
+  --ig-space-10: 2.5rem;
+  --ig-space-12: 3rem;
+
+  /* --- Geometry & Technical Borders --- */
+  --ig-border-width: 1px;
+  --ig-focus-width: 2px;
+  --ig-focus-offset: 2px;
+  --ig-radius-none: 0;
+  --ig-radius-xs: 2px;
+  --ig-radius-sm: 4px;
+  --ig-dot-grid-size: 20px;
+
+  /* --- Minimal Elevation --- */
+  --ig-shadow-none: none;
+  --ig-shadow-panel: 0 1px 0 var(--ig-border);
+
+  /* --- Restrained Motion Tokens --- */
+  --ig-duration-fast: 110ms;
+  --ig-duration-base: 160ms;
+  --ig-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* --- Layout --- */
+  --ig-shell-max: 920px;
+}
+
+/* Fallback for WebViews without light-dark() when following OS preference. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ig-surface: var(--ig-surface-dark);
+    --ig-surface-recessed: var(--ig-surface-recessed-dark);
+    --ig-panel: var(--ig-panel-dark);
+    --ig-overlay: var(--ig-overlay-dark);
+    --ig-ink: var(--ig-ink-dark);
+    --ig-muted: var(--ig-muted-dark);
+    --ig-border: var(--ig-border-dark);
+    --ig-border-strong: var(--ig-border-strong-dark);
+    --ig-dot: var(--ig-dot-dark);
+    --ig-signal: var(--ig-signal-dark);
+    --ig-signal-ink: var(--ig-signal-ink-dark);
+    --ig-ready: var(--ig-ready-dark);
+    --ig-warn: var(--ig-warn-dark);
+    --ig-selected-bg: var(--ig-selected-bg-dark);
+    --ig-hover-bg: var(--ig-hover-bg-dark);
+    --ig-scroll-track: var(--ig-scroll-track-dark);
+    --ig-scroll-thumb: var(--ig-scroll-thumb-dark);
+  }
+}
+
+/* Reflect explicit <meta name="color-scheme"> override back into CSS color-scheme. */
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+  --ig-surface: var(--ig-surface-light);
+  --ig-surface-recessed: var(--ig-surface-recessed-light);
+  --ig-panel: var(--ig-panel-light);
+  --ig-overlay: var(--ig-overlay-light);
+  --ig-ink: var(--ig-ink-light);
+  --ig-muted: var(--ig-muted-light);
+  --ig-border: var(--ig-border-light);
+  --ig-border-strong: var(--ig-border-strong-light);
+  --ig-dot: var(--ig-dot-light);
+  --ig-signal: var(--ig-signal-light);
+  --ig-signal-ink: var(--ig-signal-ink-light);
+  --ig-ready: var(--ig-ready-light);
+  --ig-warn: var(--ig-warn-light);
+  --ig-selected-bg: var(--ig-selected-bg-light);
+  --ig-hover-bg: var(--ig-hover-bg-light);
+  --ig-scroll-track: var(--ig-scroll-track-light);
+  --ig-scroll-thumb: var(--ig-scroll-thumb-light);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --ig-surface: var(--ig-surface-dark);
+  --ig-surface-recessed: var(--ig-surface-recessed-dark);
+  --ig-panel: var(--ig-panel-dark);
+  --ig-overlay: var(--ig-overlay-dark);
+  --ig-ink: var(--ig-ink-dark);
+  --ig-muted: var(--ig-muted-dark);
+  --ig-border: var(--ig-border-dark);
+  --ig-border-strong: var(--ig-border-strong-dark);
+  --ig-dot: var(--ig-dot-dark);
+  --ig-signal: var(--ig-signal-dark);
+  --ig-signal-ink: var(--ig-signal-ink-dark);
+  --ig-ready: var(--ig-ready-dark);
+  --ig-warn: var(--ig-warn-dark);
+  --ig-selected-bg: var(--ig-selected-bg-dark);
+  --ig-hover-bg: var(--ig-hover-bg-dark);
+  --ig-scroll-track: var(--ig-scroll-track-dark);
+  --ig-scroll-thumb: var(--ig-scroll-thumb-dark);
+}
+
+/* Primary reactive token mapping via light-dark() when supported. */
+@supports (color: light-dark(white, black)) {
+  :root {
+    --ig-surface: light-dark(var(--ig-surface-light), var(--ig-surface-dark));
+    --ig-surface-recessed: light-dark(
+      var(--ig-surface-recessed-light),
+      var(--ig-surface-recessed-dark)
+    );
+    --ig-panel: light-dark(var(--ig-panel-light), var(--ig-panel-dark));
+    --ig-overlay: light-dark(var(--ig-overlay-light), var(--ig-overlay-dark));
+    --ig-ink: light-dark(var(--ig-ink-light), var(--ig-ink-dark));
+    --ig-muted: light-dark(var(--ig-muted-light), var(--ig-muted-dark));
+    --ig-border: light-dark(var(--ig-border-light), var(--ig-border-dark));
+    --ig-border-strong: light-dark(
+      var(--ig-border-strong-light),
+      var(--ig-border-strong-dark)
+    );
+    --ig-dot: light-dark(var(--ig-dot-light), var(--ig-dot-dark));
+    --ig-signal: light-dark(var(--ig-signal-light), var(--ig-signal-dark));
+    --ig-signal-ink: light-dark(
+      var(--ig-signal-ink-light),
+      var(--ig-signal-ink-dark)
+    );
+    --ig-ready: light-dark(var(--ig-ready-light), var(--ig-ready-dark));
+    --ig-warn: light-dark(var(--ig-warn-light), var(--ig-warn-dark));
+    --ig-selected-bg: light-dark(
+      var(--ig-selected-bg-light),
+      var(--ig-selected-bg-dark)
+    );
+    --ig-hover-bg: light-dark(
+      var(--ig-hover-bg-light),
+      var(--ig-hover-bg-dark)
+    );
+    --ig-scroll-track: light-dark(
+      var(--ig-scroll-track-light),
+      var(--ig-scroll-track-dark)
+    );
+    --ig-scroll-thumb: light-dark(
+      var(--ig-scroll-thumb-light),
+      var(--ig-scroll-thumb-dark)
+    );
+  }
+}
+
+/* Forced Colors Mode (Windows High Contrast) fallbacks. */
+@media (forced-colors: active) {
+  :root {
+    --ig-surface: Canvas;
+    --ig-surface-recessed: Canvas;
+    --ig-panel: Canvas;
+    --ig-overlay: Canvas;
+    --ig-ink: CanvasText;
+    --ig-muted: GrayText;
+    --ig-border: ButtonText;
+    --ig-border-strong: ButtonText;
+    --ig-dot: transparent;
+    --ig-signal: Highlight;
+    --ig-signal-ink: HighlightText;
+    --ig-ready: CanvasText;
+    --ig-warn: CanvasText;
+    --ig-selected-bg: Highlight;
+    --ig-hover-bg: Canvas;
+  }
+}

@@ -282,7 +282,14 @@ class EventQueue:
                 # Add to scheduled events
                 self._scheduled_events.append(event)
                 self._scheduled_events.sort(
-                    key=lambda e: e.scheduled_at or datetime.max.replace(tzinfo=None)
+                    key=lambda e: (
+                        e.scheduled_at is None,
+                        (
+                            e.scheduled_at.timestamp()
+                            if e.scheduled_at is not None
+                            else 0.0
+                        ),
+                    )
                 )
             else:
                 # Add to immediate queue

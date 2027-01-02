@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal offline capability set for the M1.2 Ideal Goggles launch screen.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

@@ -1,0 +1,368 @@
+/*
+ * Ideal Goggles — Accessible Core UI Primitives (Slice M1.4)
+ *
+ * Strictly consumes tokens from tokens.css (zero hardcoded palette hexes).
+ * Native <dialog>, <select>, popover, and roving-tabindex tabs with progressive
+ * enhancement and reduced-motion opt-in.
+ */
+
+/* --- Native Modal Dialog --- */
+dialog.ig-dialog {
+  padding: 0;
+  border: var(--ig-border-width) solid var(--ig-border-strong);
+  border-radius: var(--ig-radius-xs);
+  background-color: var(--ig-overlay);
+  color: var(--ig-ink);
+  max-width: min(520px, calc(100vw - 2rem));
+  width: 100%;
+  box-shadow: var(--ig-shadow-panel);
+}
+
+dialog.ig-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.ig-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.ig-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: color-mix(in oklab, var(--ig-ink) 45%, transparent);
+}
+
+.ig-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ig-space-3);
+  padding: var(--ig-space-4) var(--ig-space-5);
+  border-bottom: var(--ig-border-width) solid var(--ig-border);
+}
+
+.ig-dialog-title {
+  margin: 0;
+  font-family: var(--ig-font-display);
+  font-size: var(--ig-text-md);
+  font-weight: 700;
+  letter-spacing: var(--ig-track-wide);
+  text-transform: uppercase;
+  line-height: var(--ig-leading-tight);
+}
+
+.ig-dialog-body {
+  padding: var(--ig-space-4) var(--ig-space-5);
+  font-size: var(--ig-text-sm);
+}
+
+.ig-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ig-space-2);
+  padding: var(--ig-space-3) var(--ig-space-5) var(--ig-space-4);
+  border-top: var(--ig-border-width) solid var(--ig-border);
+}
+
+/* --- Native Select with Progressive base-select Styling --- */
+.ig-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ig-space-1);
+  max-width: 320px;
+}
+
+.ig-label {
+  font-size: var(--ig-text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ig-track-wide);
+  text-transform: uppercase;
+  color: var(--ig-muted);
+}
+
+.ig-select {
+  font-family: var(--ig-font-mono);
+  font-size: var(--ig-text-sm);
+  color: var(--ig-ink);
+  background-color: var(--ig-surface-recessed);
+  border: var(--ig-border-width) solid var(--ig-border-strong);
+  border-radius: var(--ig-radius-xs);
+  padding: var(--ig-space-2) var(--ig-space-3);
+  min-height: 2.25rem;
+  cursor: pointer;
+}
+
+.ig-select:hover:not(:disabled) {
+  border-color: var(--ig-signal);
+  background-color: var(--ig-hover-bg);
+}
+
+.ig-select:focus-visible {
+  outline: var(--ig-focus-width) solid var(--ig-signal);
+  outline-offset: var(--ig-focus-offset);
+}
+
+.ig-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@supports (appearance: base-select) {
+  .ig-select,
+  .ig-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .ig-select::picker(select) {
+    background-color: var(--ig-overlay);
+    color: var(--ig-ink);
+    border: var(--ig-border-width) solid var(--ig-border-strong);
+    border-radius: var(--ig-radius-xs);
+    padding: var(--ig-space-1);
+    font-family: var(--ig-font-mono);
+    font-size: var(--ig-text-sm);
+  }
+
+  .ig-select::picker-icon {
+    color: var(--ig-muted);
+  }
+
+  .ig-select option {
+    padding: var(--ig-space-2) var(--ig-space-3);
+    border-radius: var(--ig-radius-xs);
+    color: var(--ig-ink);
+    cursor: pointer;
+  }
+
+  .ig-select option::checkmark {
+    color: var(--ig-signal);
+  }
+
+  .ig-select option:hover,
+  .ig-select option:focus-visible {
+    background-color: var(--ig-hover-bg);
+  }
+
+  .ig-select option:checked {
+    background-color: var(--ig-selected-bg);
+  }
+}
+
+/* --- Accessible Roving-Tabindex Tabs --- */
+.ig-tabs {
+  display: flex;
+  flex-direction: column;
+}
+
+.ig-tablist {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: var(--ig-border-width) solid var(--ig-border-strong);
+  scroll-snap-type: inline proximity;
+  gap: 0;
+}
+
+.ig-tab {
+  position: relative;
+  flex: none;
+  scroll-snap-align: start;
+  font-family: var(--ig-font-mono);
+  font-size: var(--ig-text-xs);
+  font-weight: 600;
+  letter-spacing: var(--ig-track-label);
+  text-transform: uppercase;
+  padding: var(--ig-space-2) var(--ig-space-4);
+  border: 0;
+  background-color: transparent;
+  color: var(--ig-muted);
+  cursor: pointer;
+}
+
+.ig-tab:hover:not([aria-selected="true"]) {
+  color: var(--ig-ink);
+  background-color: var(--ig-hover-bg);
+}
+
+.ig-tab:focus-visible {
+  outline: var(--ig-focus-width) solid var(--ig-signal);
+  outline-offset: -2px;
+}
+
+/* Selected tab uses border underline on pseudo-element (survives Forced Colors). */
+.ig-tab[aria-selected="true"] {
+  color: var(--ig-ink);
+}
+
+.ig-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--ig-signal);
+}
+
+/* Padding/border live on inner wrapper so hidden panels leave no empty strip. */
+.ig-tabpanel-inner {
+  padding: var(--ig-space-4) var(--ig-space-1) var(--ig-space-1);
+}
+
+.ig-tabpanel:focus-visible {
+  outline: var(--ig-focus-width) solid var(--ig-signal);
+  outline-offset: var(--ig-focus-offset);
+}
+
+/* --- Native Popover Panel --- */
+.ig-popover {
+  border: var(--ig-border-width) solid var(--ig-border-strong);
+  border-radius: var(--ig-radius-xs);
+  background-color: var(--ig-overlay);
+  color: var(--ig-ink);
+  padding: var(--ig-space-4);
+  max-width: min(360px, calc(100vw - 2rem));
+  box-shadow: var(--ig-shadow-panel);
+}
+
+.ig-popover:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ig-space-3);
+}
+
+.ig-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ig-space-3);
+  border-bottom: var(--ig-border-width) solid var(--ig-border);
+  padding-bottom: var(--ig-space-2);
+}
+
+.ig-popover-title {
+  margin: 0;
+  font-size: var(--ig-text-xs);
+  font-weight: 700;
+  letter-spacing: var(--ig-track-wide);
+  text-transform: uppercase;
+}
+
+.ig-popover-text {
+  margin: 0;
+  font-size: var(--ig-text-sm);
+  color: var(--ig-muted);
+}
+
+@supports not selector(:popover-open) {
+  [popover] {
+    display: none;
+  }
+}
+
+/* --- Persistent Manual Toast Region --- */
+.ig-toast-region {
+  position: fixed;
+  inset: auto var(--ig-space-4) var(--ig-space-4) auto;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ig-space-2);
+  width: min(360px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.ig-toast[popover] {
+  position: static;
+  margin: 0;
+  width: 100%;
+  border: var(--ig-border-width) solid var(--ig-border-strong);
+  border-left-width: 3px;
+  border-radius: var(--ig-radius-xs);
+  background-color: var(--ig-overlay);
+  color: var(--ig-ink);
+  padding: var(--ig-space-3);
+  pointer-events: auto;
+  box-shadow: var(--ig-shadow-panel);
+}
+
+.ig-toast[popover]:popover-open {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ig-space-3);
+}
+
+.ig-toast-info {
+  border-left-color: var(--ig-border-strong);
+}
+
+.ig-toast-success {
+  border-left-color: var(--ig-ready);
+}
+
+.ig-toast-warning {
+  border-left-color: var(--ig-warn);
+}
+
+.ig-toast-error {
+  border-left-color: var(--ig-signal);
+}
+
+.ig-toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ig-space-1);
+  min-width: 0;
+  font-size: var(--ig-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.ig-toast-title {
+  font-weight: 700;
+  letter-spacing: var(--ig-track-label);
+  text-transform: uppercase;
+}
+
+.ig-toast-message {
+  color: var(--ig-muted);
+}
+
+.ig-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ig-space-3);
+}
+
+.ig-inline-readout {
+  margin: var(--ig-space-3) 0 0;
+  font-size: var(--ig-text-xs);
+  color: var(--ig-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ig-tab,
+  .ig-select {
+    transition: border-color var(--ig-duration-fast) var(--ig-ease-standard),
+      background-color var(--ig-duration-fast) var(--ig-ease-standard),
+      color var(--ig-duration-fast) var(--ig-ease-standard);
+  }
+
+  .ig-toast[popover] {
+    transition: opacity var(--ig-duration-base) var(--ig-ease-standard),
+      transform var(--ig-duration-base) var(--ig-ease-standard);
+    transition-behavior: allow-discrete;
+  }
+}
+
+@media (forced-colors: active) {
+  dialog.ig-dialog,
+  .ig-popover,
+  .ig-toast[popover],
+  .ig-select {
+    border-color: ButtonText;
+  }
+
+  .ig-tab[aria-selected="true"]::after {
+    border-block-end-color: Highlight;
+  }
+}

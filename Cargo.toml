@@ -1,0 +1,72 @@
+[workspace]
+resolver = "2"
+members = [
+    "domain",
+    "core",
+    "migrations",
+    "database",
+    "indexing",
+    "search",
+    "media",
+    "face",
+    "ocr",
+    "ui",
+    "src-tauri",
+    "tests",
+]
+
+[workspace.package]
+version = "1.1.26"
+edition = "2021"
+license = "MIT"
+authors = ["Ideal Goggles Team"]
+repository = "https://github.com/sarvarunajvm/ideal-goggles"
+rust-version = "1.99.0"
+
+[workspace.dependencies]
+ideal-goggles-domain = { path = "domain" }
+ideal-goggles-core = { path = "core" }
+ideal-goggles-migrations = { path = "migrations" }
+ideal-goggles-database = { path = "database" }
+ideal-goggles-indexing = { path = "indexing" }
+ideal-goggles-search = { path = "search" }
+ideal-goggles-media = { path = "media" }
+ideal-goggles-face = { path = "face" }
+ideal-goggles-ocr = { path = "ocr" }
+
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.10.9"
+thiserror = "2.0.24"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+leptos = { version = "0.8.23", features = ["csr"] }
+wasm-bindgen = "0.2.131"
+wasm-bindgen-futures = "0.4.81"
+serde-wasm-bindgen = "0.6.5"
+console_error_panic_hook = "0.1.7"
+tauri = { version = "2.13.1", features = [] }
+tauri-build = { version = "2.8.1", features = [] }
+walkdir = "2.5.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Lean profiles tuned for constrained sandboxes (e.g. Instabox: 8 GiB RAM, 16 GiB /data).
+[profile.dev]
+debug = "line-tables-only"
+incremental = true
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+opt-level = "s"
