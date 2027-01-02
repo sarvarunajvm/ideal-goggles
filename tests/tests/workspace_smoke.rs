@@ -177,3 +177,15 @@ fn database_open_in_memory_and_migrate_smoke() {
         Some("2")
     );
 }
+
+#[test]
+fn crawler_config_and_header_sniff_contract() {
+    let cfg = ideal_goggles_indexing::CrawlConfig::default();
+    cfg.validate().expect("default CrawlConfig valid");
+    assert_eq!(cfg.max_workers, 4);
+    assert!(ideal_goggles_indexing::sniff_image_header(
+        "jpeg",
+        &[0xFF, 0xD8, 0xFF, 0xE0]
+    ));
+    assert!(!ideal_goggles_indexing::sniff_image_header("jpg", b"text"));
+}

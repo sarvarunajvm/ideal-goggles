@@ -63,6 +63,25 @@ pub struct PhotoRecord {
     pub index_version: i64,
 }
 
+/// Minimal persisted fingerprint queried during incremental crawling (`D-10`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PhotoFingerprint {
+    /// Primary key (`photos.id`).
+    pub id: i64,
+    /// Canonical persisted path.
+    pub path: String,
+    /// File size in bytes.
+    pub size: i64,
+    /// File modification timestamp in Unix epoch seconds.
+    pub modified_ts: f64,
+    /// Persisted content hash (`photos.sha1` column).
+    pub content_hash: String,
+    /// Optional downstream-indexed timestamp in Unix epoch seconds.
+    pub indexed_at: Option<f64>,
+    /// Index pipeline version (`>= 1`).
+    pub index_version: i64,
+}
+
 /// Persisted row from the `exif` table (keyed explicitly by `file_id`, fixing `D-03`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExifRecord {

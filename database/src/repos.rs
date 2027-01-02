@@ -219,6 +219,29 @@ pub fn mark_photo_indexed(
     Ok(changed > 0)
 }
 
+/// Updates filesystem timestamps and `index_version` when content hash is unchanged,
+/// preserving `indexed_at` and `phash`.
+pub fn touch_photo_metadata(
+    conn: &Connection,
+    id: i64,
+    created_ts: f64,
+    modified_ts: f64,
+    index_version: i64,
+) -> Result<bool, DatabaseError> {
+    validate_epoch(created_ts, "created_ts")?;
+    validate_epoch(modified_ts, "modified_ts")?;
+    if index_version < 1 {
+        return Err(DatabaseError::InvalidInput(
+            "index_version must be >= 1".to_owned(),
+        ));
+    }
+    let changed = conn.execute(
+        "UPDATE photos SET created_ts = ?1, modified_ts = ?2, index_version = ?3 WHERE id = ?4",
+        params![created_ts, modified_ts, index_version, id],
+    )?;
+    Ok(changed > 0)
+}
+
 /// Deletes a photo by primary key, cascading dependent rows and FTS5 entry.
 pub fn delete_photo_by_id(conn: &Connection, id: i64) -> Result<bool, DatabaseError> {
     let changed = conn.execute("DELETE FROM photos WHERE id = ?1", [id])?;
@@ -246,6 +269,58 @@ pub fn delete_photos_under_root(conn: &Connection, root: &str) -> Result<usize, 
         )?
     };
     Ok(deleted)
+}
+
+/// Lists minimal [`PhotoFingerprint`] rows equal to or nested beneath `root` using
+/// segment boundaries (matching [`delete_photos_under_root`] so overlapping prefixes
+/// like `/photos/2024` vs `/photos/2024_vacation` never collide).
+pub fn list_photo_fingerprints_under_root(
+    conn: &Connection,
+    root: &str,
+) -> Result<Vec<ideal_goggles_domain::PhotoFingerprint>, DatabaseError> {
+    let normalized = normalize_root_prefix(root)?;
+    let escaped = escape_like_pattern(&normalized);
+
+    let map_fp = |row: &Row<'_>| {
+        Ok(ideal_goggles_domain::PhotoFingerprint {
+            id: row.get(0)?,
+            path: row.get(1)?,
+            size: row.get(2)?,
+            modified_ts: row.get(3)?,
+            content_hash: row.get(4)?,
+            indexed_at: row.get(5)?,
+            index_version: row.get(6)?,
+        })
+    };
+
+    let mut out = Vec::new();
+    if normalized.ends_with(['/', '\\']) {
+        let pattern = format!("{escaped}%");
+        let mut stmt = conn.prepare(
+            "SELECT id, path, size, modified_ts, sha1, indexed_at, index_version
+               FROM photos
+              WHERE path LIKE ?1 ESCAPE '\\'
+              ORDER BY id ASC",
+        )?;
+        let rows = stmt.query_map(params![pattern], map_fp)?;
+        for row in rows {
+            out.push(row?);
+        }
+    } else {
+        let posix_pattern = format!("{escaped}/%");
+        let win_pattern = format!("{escaped}\\\\%");
+        let mut stmt = conn.prepare(
+            "SELECT id, path, size, modified_ts, sha1, indexed_at, index_version
+               FROM photos
+              WHERE path = ?1 OR path LIKE ?2 ESCAPE '\\' OR path LIKE ?3 ESCAPE '\\'
+              ORDER BY id ASC",
+        )?;
+        let rows = stmt.query_map(params![normalized, posix_pattern, win_pattern], map_fp)?;
+        for row in rows {
+            out.push(row?);
+        }
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------

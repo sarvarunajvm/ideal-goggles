@@ -48,6 +48,7 @@ serde-wasm-bindgen = "0.6.5"
 console_error_panic_hook = "0.1.7"
 tauri = { version = "2.13.1", features = [] }
 tauri-build = { version = "2.8.1", features = [] }
+walkdir = "2.5.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

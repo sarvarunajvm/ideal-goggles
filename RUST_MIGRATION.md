@@ -5,9 +5,9 @@
 - **Repository:** `https://github.com/sarvarunajvm/ideal-goggles` (`origin`)
 - **Baseline commit / tag:** `281d206` (`v1.1.26`)
 - **License:** MIT (`Copyright (c) 2023-2024 Ideal Goggles Team`)
-- **Last updated:** 2027-01-01
-- **Current status:** **MILESTONE M2 COMPLETE (M2.1–M2.6 DONE)** — Authoritative SQLite schema (`0001` + `0002` + FTS5), bundled `rusqlite 0.44.0` runner & typed repositories, legacy DB migration w/ `VACUUM INTO` rollback backup & plaintext face quarantine, Zustand `onboarding-storage` + legacy `settings` import, and real-fixture M2.6 gate verified on Ubuntu 24.04, Debian 13 MSRV `1.99.0` (`work`), macOS, and Windows CI. `migrations::status()` and `database::status()` are now `CapabilityState::Ready`.
-- **Next task:** **M3.1** — Bounded incremental file crawler (canonical path + size + mtime + SHA-256 diffing, corrupted-file isolation).
+- **Last updated:** 2027-01-02
+- **Current status:** **M3.1 DONE** — Bounded, cancellable incremental file crawler (`indexing/src/crawler.rs`) with canonical-path dedup, size+mtime fast path, fixed 64 KiB streaming SHA-256 hashing, 16-byte magic-header sniffing for all 8 supported formats, offline-root preservation, corrupted-file quarantine, and atomic SQLite diffing (`D-10`, `F-22`) verified.
+- **Next task:** **M3.2** — Filesystem watcher with debounce & cancellation + background indexing state machine.
 
 ---
 
@@ -123,7 +123,7 @@ ci/            # dev.sh, original icon generator, Rust CI guide + .github/workfl
 ### Milestone M3 — Ingestion, Media & Offline OCR (9 slices)
 | Slice | Deliverable | Status |
 |---|---|---|
-| M3.1 | Bounded incremental file crawler (canonical path + size + mtime + SHA-256 diffing, corrupted-file isolation) | Pending |
+| M3.1 | Bounded incremental file crawler (canonical path + size + mtime + SHA-256 diffing, corrupted-file isolation) | **Done** |
 | M3.2 | Filesystem watcher with debounce & cancellation + background indexing state machine | Pending |
 | M3.3 | Drive alias detection & offline/disconnected drive handling | Pending |
 | M3.4 | Cross-platform image decoder abstraction (JPEG/PNG/TIFF/WebP + HEIC/HEIF strategy decision & tests) | Pending |
@@ -840,12 +840,52 @@ Legend for **Legacy Status**:
 - **Rollback / cleanup note:** Revert `130b966` (and the accompanying `RUST_MIGRATION.md` commit) on `feat/rust-rewrite` via `git revert`.
 - **Exact next task:** **M3.1** — Bounded incremental file crawler (canonical path + size + mtime + SHA-256 diffing, corrupted-file isolation) in `indexing/`.
 
-### Exact Prompt for Next Session (M3.1)
+### M3.1 — Bounded Incremental File Crawler (2027-01-02)
+- **Task:** Implement the bounded, cancellable incremental filesystem crawler in `indexing/src/crawler.rs` with real SQLite fingerprint diffing (fixing legacy `D-10` / `F-22`), canonical-path deduplication across overlapping roots, fixed 64 KiB streaming SHA-256 hashing, lightweight 16-byte magic-header sniffing for all 8 supported formats, corrupted-file quarantine, and offline-root preservation.
+- **Files created/changed:**
+  - Created:
+    - `indexing/src/crawler.rs` (`CrawlConfig`, `CrawlError`, `CrawlIssue`, `CrawlIssueKind`, `CrawlReport`, `MAX_CRAWL_WORKERS`, `sniff_image_header`, `crawl_roots`, `crawl_roots_cancellable` using `std::thread::scope`, atomic work stealing, 64 KiB streaming `Sha256`, `WalkDir`, and atomic `db.with_transaction` commit gated by `AtomicBool` cancellation).
+    - `indexing/tests/crawler_sqlite.rs` (3 real-filesystem + real-SQLite tests covering all 8 format magic headers, overlapping-root dedup, hidden-file skipping, zero-byte/disguised-header quarantine, offline-drive preservation, touched-file same-SHA-256 preservation of `indexed_at`, content-modified re-index clearing, deleted-file removal, corrupting an already-indexed file without deleting its DB row, invalid config bounds, and cancellation before DB commit).
+  - Modified:
+    - `Cargo.toml` (exposed already-locked `walkdir = "2.5.1"` in `[workspace.dependencies]`).
+    - `Cargo.lock` (`+5` lines exposing already-locked deps under `ideal-goggles-indexing` — **zero new external crates**).
+    - `domain/src/records.rs` & `domain/src/lib.rs` (added & re-exported `PhotoFingerprint`).
+    - `database/src/repos.rs` (added segment-aware `list_photo_fingerprints_under_root` and `touch_photo_metadata` preserving `phash`/`indexed_at` on unchanged-content files).
+    - `indexing/Cargo.toml` & `indexing/src/lib.rs` (wired deps & exported `crawler`; `status()` remains `CapabilityState::NotYetMigrated` until M3.2–M3.3 finish).
+    - `tests/tests/workspace_smoke.rs` (added `crawler_config_and_header_sniff_contract`).
+    - `RUST_MIGRATION.md`.
+  - *Zero legacy Node/Python/Electron files modified or deleted.*
+- **Verification results:**
+  - **Prior Milestone M2 CI (`52843d0`):** `Rust Workspace CI` (`53127229652`) and `Quick CI` (`53127229550`) **SUCCESS**.
+  - **Initial clippy lint caught & fixed:** Boxed `WorkerOutcome::Hashed` payload to resolve `clippy::large_enum_variant` (`-D warnings`).
+  - **`cargo fmt --all && CARGO_NET_OFFLINE=true ./ci/dev.sh check` (exit 0):**
+    - `cargo fmt --all -- --check`: **PASS**
+    - `trunk build --config ui/Trunk.toml`: **PASS** (`ui/dist/` = `11M` debug)
+    - `cargo clippy` (native workspace + `wasm32-unknown-unknown`, `-D warnings`): **PASS**
+    - `cargo test --workspace --exclude ideal-goggles-ui`: **51 passed, 0 failed** (`core` 13, `database` 3 `repositories`, `desktop` 3, `domain` 8, `indexing` 3 `crawler_sqlite`, `migrations` 3 unit + 2 `legacy_migration` + 3 `runner_sqlite` + 1 `schema_sqlite`, `tests` 1 `m2_gate` + 11 `workspace_smoke`)
+    - `cargo check -p ideal-goggles-desktop`: **PASS**
+  - Secret / ID scan: **clean** (only benign `".cache/secret.jpg"` test path and `"cancellation token"` comment).
+  - `target/` = **`3.5G`**, `ui/dist/` = **`11M`**, `Cargo.lock` = `+5` lines.
+- **Acceptance checks completed:**
+  - [x] Incremental DB diffing fixes legacy `D-10` (`new`, `modified`, `unchanged` via size+mtime fast path or identical SHA-256, `deleted` strictly under reachable roots).
+  - [x] Canonical-path deduplication across overlapping roots & bounded `std::thread::scope` workers (`1..=64`) with fixed 64 KiB streaming `Sha256` buffers.
+  - [x] All 8 supported image extensions checked by magic header; zero-byte and disguised/corrupted files isolated without aborting crawl or deleting existing DB rows.
+  - [x] Disconnected/offline roots recorded as `DisconnectedRoot` without deleting their indexed photos.
+  - [x] `AtomicBool` cancellation aborts cleanly before committing partial DB state.
+- **Unresolved notes / blockers:**
+  - Full image decoding & HEIC/HEIF strategy remain scoped to **M3.4** (`sniff_image_header` checks leading 16 bytes only).
+  - Live filesystem watching, debouncing, and the background indexing state machine are scheduled for **M3.2**.
+  - Drive alias detection & portable `$alias$/relative_path` resolution are scheduled for **M3.3**.
+  - `indexing::status()` intentionally remains `CapabilityState::NotYetMigrated` until M3.2–M3.3 complete.
+- **Rollback / cleanup note:** Revert the M3.1 commit on `feat/rust-rewrite` via `git revert <commit>`.
+- **Exact next task:** **M3.2** — Filesystem watcher with debounce & cancellation + background indexing state machine in `indexing/`.
+
+### Exact Prompt for Next Session (M3.2)
 ```text
 Continue the Rust rewrite of this repository.
 
 Read RUST_MIGRATION.md (§3.1, §4 Milestone/Slice Roadmap, §5 Feature Matrix, §6 SQLite Schema) first.
-Execute only the next incomplete slice (M3.1: Bounded incremental file crawler — canonical path + size + mtime + SHA-256 diffing, corrupted-file isolation, fixing legacy D-10/F-22 where crawler never diffed against DB) on branch feat/rust-rewrite (PR #662).
+Execute only the next incomplete slice (M3.2: Filesystem watcher with debounce & cancellation + background indexing state machine in indexing/) on branch feat/rust-rewrite (PR #662).
 Do not redesign unrelated features and do not delete legacy Node/Python code.
 
 Before editing, report:

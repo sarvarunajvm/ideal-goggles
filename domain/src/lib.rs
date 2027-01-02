@@ -16,8 +16,8 @@ pub use config::{
 pub use legacy::{LegacyConfigImportResult, LegacyOnboardingImportResult, LegacyOnboardingState};
 pub use records::{
     ConsentFeature, ConsentRecord, DriveAliasRecord, EmbeddingBlobFormat, EmbeddingRecord,
-    ExifRecord, NewConsentRecord, NewPhoto, OcrTextRecord, PhotoRecord, SettingRecord, TagRecord,
-    ThumbnailRecord,
+    ExifRecord, NewConsentRecord, NewPhoto, OcrTextRecord, PhotoFingerprint, PhotoRecord,
+    SettingRecord, TagRecord, ThumbnailRecord,
 };
 use serde::{Deserialize, Serialize};
 
